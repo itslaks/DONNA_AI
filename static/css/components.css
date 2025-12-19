@@ -1,0 +1,616 @@
+/* components.css */
+
+/* ===========================
+   GLASS MORPHISM COMPONENTS
+   =========================== */
+
+   .glass {
+    background: rgba(18, 18, 26, 0.75);
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(255, 107, 53, 0.15);
+    backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: 
+      0 8px 32px rgba(0, 0, 0, 0.4),
+      0 0 60px rgba(255, 107, 53, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  
+  .glass:hover {
+    border-color: rgba(255, 107, 53, 0.3);
+    box-shadow: 
+      0 12px 48px rgba(0, 0, 0, 0.5),
+      0 0 80px rgba(255, 107, 53, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  
+  /* ===========================
+     SIDEBAR COMPONENTS
+     =========================== */
+  
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    margin: 16px;
+    border-radius: var(--radius);
+    background: linear-gradient(135deg, rgba(255, 107, 53, 0.08), rgba(255, 140, 66, 0.05));
+    border: 1px solid rgba(255, 107, 53, 0.2);
+    position: relative;
+    overflow: hidden;
+    animation: headerGlow 3s ease-in-out infinite;
+  }
+  
+  @keyframes headerGlow {
+    0%, 100% {
+      box-shadow: 0 0 20px rgba(255, 107, 53, 0.2);
+    }
+    50% {
+      box-shadow: 0 0 35px rgba(255, 107, 53, 0.35);
+    }
+  }
+  
+  .sidebar-header::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+    animation: shimmer 3s infinite;
+  }
+  
+  @keyframes shimmer {
+    0% { left: -100%; }
+    100% { left: 100%; }
+  }
+  
+  .sidebar-toggle {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 107, 53, 0.1);
+    border: 1px solid rgba(255, 107, 53, 0.3);
+    border-radius: 10px;
+    color: var(--accent);
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  
+  .sidebar-toggle:hover {
+    background: rgba(255, 107, 53, 0.2);
+    transform: scale(1.05);
+    box-shadow: 0 0 20px rgba(255, 107, 53, 0.4);
+  }
+  
+  /* ===========================
+     BRAND COMPONENTS
+     =========================== */
+  
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+  }
+  
+  .brand-logo-image {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    object-fit: cover;
+    position: relative;
+    filter: drop-shadow(0 0 20px rgba(255, 107, 53, 0.6));
+    animation: logoFloat 3s ease-in-out infinite;
+  }
+  
+  @keyframes logoFloat {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-6px) rotate(2deg); }
+  }
+  
+  .brand-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  
+  .brand-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    font-size: 1rem;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 50%, #ffaa00 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    background-size: 200% 200%;
+    animation: gradientFlow 4s ease-in-out infinite;
+  }
+  
+  @keyframes gradientFlow {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  
+  .brand-subtitle {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.8;
+  }
+  
+  /* ===========================
+     NAVIGATION BADGE
+     =========================== */
+  
+  .nav-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    background: linear-gradient(135deg, #ff6b35, #ff8c42);
+    border-radius: 10px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #fff;
+    box-shadow: 
+      0 0 15px rgba(255, 107, 53, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    animation: badgePulse 2s ease-in-out infinite;
+  }
+  
+  @keyframes badgePulse {
+    0%, 100% {
+      transform: scale(1);
+      box-shadow: 0 0 15px rgba(255, 107, 53, 0.5);
+    }
+    50% {
+      transform: scale(1.1);
+      box-shadow: 0 0 25px rgba(255, 107, 53, 0.7);
+    }
+  }
+  
+  /* ===========================
+     SIDEBAR FOOTER
+     =========================== */
+  
+  .sidebar-footer {
+    padding: 20px 16px;
+    border-top: 1px solid rgba(255, 107, 53, 0.15);
+    background: linear-gradient(180deg, transparent, rgba(255, 107, 53, 0.03));
+  }
+  
+  .sidebar-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: rgba(255, 107, 53, 0.08);
+    border: 1px solid rgba(255, 107, 53, 0.2);
+    border-radius: 10px;
+    margin-bottom: 12px;
+  }
+  
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 15px var(--accent);
+    animation: statusPulse 2s ease-in-out infinite;
+  }
+  
+  @keyframes statusPulse {
+    0%, 100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.6;
+      transform: scale(0.85);
+    }
+  }
+  
+  .status-label {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  
+  .sidebar-meta {
+    text-align: center;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    opacity: 0.6;
+    padding-top: 8px;
+  }
+  
+  /* ===========================
+     HEADER COMPONENTS
+     =========================== */
+  
+  .header-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 20px;
+    background: rgba(255, 107, 53, 0.08);
+    border: 1px solid rgba(255, 107, 53, 0.2);
+    border-radius: 999px;
+    backdrop-filter: blur(10px);
+  }
+  
+  .header-pill-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+  }
+  
+  .header-pill-value {
+    font-size: 0.85rem;
+    color: var(--text);
+    font-weight: 500;
+  }
+  
+  /* ===========================
+     ICON BUTTON
+     =========================== */
+  
+  .icon-button {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 107, 53, 0.08);
+    border: 1px solid rgba(255, 107, 53, 0.2);
+    border-radius: 12px;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .icon-button::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255, 107, 53, 0.2), transparent);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  
+  .icon-button:hover {
+    background: rgba(255, 107, 53, 0.15);
+    border-color: rgba(255, 107, 53, 0.4);
+    color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(255, 107, 53, 0.3);
+  }
+  
+  .icon-button:hover::before {
+    opacity: 1;
+  }
+  
+  .icon-button:active {
+    transform: translateY(0);
+  }
+  
+  /* ===========================
+     AVATAR
+     =========================== */
+  
+  .avatar {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #ff6b35, #ff8c42);
+    border: 2px solid rgba(255, 107, 53, 0.3);
+    border-radius: 12px;
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 0 20px rgba(255, 107, 53, 0.4);
+  }
+  
+  .avatar:hover {
+    transform: scale(1.08) rotate(5deg);
+    box-shadow: 0 0 30px rgba(255, 107, 53, 0.6);
+  }
+  
+  .avatar-initials {
+    letter-spacing: 0.05em;
+  }
+  
+  /* ===========================
+     BUTTON COMPONENTS
+     =========================== */
+  
+  .primary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px 32px;
+    background: linear-gradient(135deg, #ff6b35 0%, #ff8c42 50%, #ffaa00 100%);
+    border: none;
+    border-radius: 12px;
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 
+      0 10px 35px rgba(255, 107, 53, 0.4),
+      0 4px 12px rgba(255, 140, 66, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  
+  .primary-button::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+    transition: left 0.6s ease;
+  }
+  
+  .primary-button:hover {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 
+      0 15px 50px rgba(255, 107, 53, 0.5),
+      0 6px 18px rgba(255, 140, 66, 0.4),
+      inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  }
+  
+  .primary-button:hover::before {
+    left: 100%;
+  }
+  
+  .primary-button:active {
+    transform: translateY(0) scale(1);
+  }
+  
+  .secondary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 24px;
+    background: rgba(255, 107, 53, 0.1);
+    border: 1px solid rgba(255, 107, 53, 0.3);
+    border-radius: 10px;
+    color: var(--accent);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  
+  .secondary-button:hover {
+    background: rgba(255, 107, 53, 0.15);
+    border-color: rgba(255, 107, 53, 0.5);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(255, 107, 53, 0.25);
+  }
+  
+  .ghost-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    background: transparent;
+    border: 1px solid rgba(255, 107, 53, 0.2);
+    border-radius: 10px;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  
+  .ghost-button:hover {
+    background: rgba(255, 107, 53, 0.08);
+    border-color: rgba(255, 107, 53, 0.4);
+    color: var(--accent);
+  }
+  
+  .ghost-link {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.3s ease;
+  }
+  
+  .ghost-link:hover {
+    color: var(--accent);
+    transform: translateX(4px);
+  }
+  
+  /* ===========================
+     PULSE DOT
+     =========================== */
+  
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+    animation: pulseStrong 1.5s ease-in-out infinite;
+  }
+  
+  @keyframes pulseStrong {
+    0%, 100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.5;
+      transform: scale(0.7);
+    }
+  }
+  
+  /* ===========================
+     PLACEHOLDER PANELS
+     =========================== */
+  
+  .placeholder-panel {
+    padding: 40px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .placeholder-card {
+    padding: 60px 40px;
+    text-align: center;
+    max-width: 600px;
+    background: linear-gradient(135deg, rgba(255, 107, 53, 0.05), rgba(255, 140, 66, 0.03));
+    border: 1px solid rgba(255, 107, 53, 0.2);
+    animation: placeholderFade 0.6s ease-out;
+  }
+  
+  @keyframes placeholderFade {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  .placeholder-card h2 {
+    font-size: 1.8rem;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, #ff6b35, #ff8c42, #ffaa00);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  
+  .placeholder-card h2 i {
+    margin-right: 12px;
+    color: var(--accent);
+  }
+  
+  .placeholder-card p {
+    font-size: 1.05rem;
+    color: var(--text-muted);
+    line-height: 1.7;
+  }
+  
+  /* ===========================
+     MODE PILLS & CHIPS
+     =========================== */
+  
+  .mode-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    background: rgba(255, 107, 53, 0.05);
+    border: 1px solid rgba(255, 107, 53, 0.2);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  
+  .mode-pill:hover {
+    background: rgba(255, 107, 53, 0.1);
+    border-color: rgba(255, 107, 53, 0.3);
+    color: var(--text);
+    transform: translateY(-1px);
+  }
+  
+  .mode-pill.active {
+    background: linear-gradient(135deg, rgba(255, 107, 53, 0.2), rgba(255, 140, 66, 0.15));
+    border-color: rgba(255, 107, 53, 0.5);
+    color: var(--accent);
+    box-shadow: 0 0 20px rgba(255, 107, 53, 0.2);
+  }
+  
+  .mode-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+  }
+  
+  .mode-dot-both {
+    background: linear-gradient(135deg, #ff6b35, #ffaa00);
+    box-shadow: 0 0 10px rgba(255, 107, 53, 0.6);
+  }
+  
+  .mode-dot-dark {
+    background: linear-gradient(135deg, #9333ea, #c026d3);
+    box-shadow: 0 0 10px rgba(147, 51, 234, 0.6);
+  }
+  
+  .mode-dot-surface {
+    background: linear-gradient(135deg, #3b82f6, #06b6d4);
+    box-shadow: 0 0 10px rgba(59, 130, 246, 0.6);
+  }
+  
+  /* ===========================
+     RESPONSIVE UTILITIES
+     =========================== */
+  
+  @media (max-width: 768px) {
+    .sidebar-header {
+      padding: 12px 14px;
+      margin: 12px;
+    }
+  
+    .brand-logo-image {
+      width: 36px;
+      height: 36px;
+    }
+  
+    .brand-title {
+      font-size: 0.9rem;
+    }
+  
+    .primary-button {
+      padding: 14px 28px;
+      font-size: 0.95rem;
+    }
+  
+    .placeholder-card {
+      padding: 40px 30px;
+    }
+  
+    .placeholder-card h2 {
+      font-size: 1.5rem;
+    }
+  }

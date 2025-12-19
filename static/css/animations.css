@@ -1,0 +1,602 @@
+/* animations.css */
+
+/* ===========================
+   ENTRANCE ANIMATIONS
+   =========================== */
+
+   @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  @keyframes fade-down {
+    from {
+      opacity: 0;
+      transform: translateY(-30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  @keyframes fade-left {
+    from {
+      opacity: 0;
+      transform: translateX(30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  
+  @keyframes fade-right {
+    from {
+      opacity: 0;
+      transform: translateX(-30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  
+  @keyframes scale-up {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  
+  @keyframes slide-up {
+    from {
+      opacity: 0;
+      transform: translateY(50px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  /* ===========================
+     CONTINUOUS ANIMATIONS
+     =========================== */
+  
+  @keyframes pulse-strong {
+    0%, 100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+    50% {
+      transform: scale(1.15);
+      opacity: 0.7;
+    }
+  }
+  
+  @keyframes pulse-subtle {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.6;
+    }
+  }
+  
+  @keyframes float {
+    0%, 100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+  
+  @keyframes float-x {
+    0%, 100% {
+      transform: translateX(0);
+    }
+    50% {
+      transform: translateX(10px);
+    }
+  }
+  
+  @keyframes rotate-slow {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  
+  @keyframes rotate-reverse {
+    from {
+      transform: rotate(360deg);
+    }
+    to {
+      transform: rotate(0deg);
+    }
+  }
+  
+  /* ===========================
+     GLOW & SHIMMER EFFECTS
+     =========================== */
+  
+  @keyframes glow-pulse {
+    0%, 100% {
+      box-shadow: 
+        0 0 20px rgba(255, 107, 53, 0.4),
+        0 0 40px rgba(255, 107, 53, 0.2);
+    }
+    50% {
+      box-shadow: 
+        0 0 30px rgba(255, 107, 53, 0.6),
+        0 0 60px rgba(255, 107, 53, 0.3);
+    }
+  }
+  
+  @keyframes glow-intense {
+    0%, 100% {
+      filter: drop-shadow(0 0 10px rgba(255, 107, 53, 0.5));
+    }
+    50% {
+      filter: drop-shadow(0 0 25px rgba(255, 107, 53, 0.8));
+    }
+  }
+  
+  @keyframes shimmer-slide {
+    0% {
+      background-position: -100% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+  
+  @keyframes border-glow {
+    0%, 100% {
+      border-color: rgba(255, 107, 53, 0.2);
+      box-shadow: 0 0 15px rgba(255, 107, 53, 0.1);
+    }
+    50% {
+      border-color: rgba(255, 107, 53, 0.5);
+      box-shadow: 0 0 30px rgba(255, 107, 53, 0.3);
+    }
+  }
+  
+  /* ===========================
+     TEXT ANIMATIONS
+     =========================== */
+  
+  @keyframes gradient-x {
+    0%, 100% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+  }
+  
+  @keyframes text-flicker {
+    0%, 100% {
+      opacity: 1;
+      text-shadow: 0 0 10px rgba(255, 107, 53, 0.5);
+    }
+    50% {
+      opacity: 0.9;
+      text-shadow: 0 0 20px rgba(255, 107, 53, 0.8);
+    }
+  }
+  
+  @keyframes glitch-text {
+    0%, 90%, 100% {
+      transform: translate(0);
+    }
+    91% {
+      transform: translate(-2px, 2px);
+    }
+    93% {
+      transform: translate(2px, -2px);
+    }
+    95% {
+      transform: translate(-2px, -2px);
+    }
+    97% {
+      transform: translate(2px, 2px);
+    }
+  }
+  
+  /* ===========================
+     INTERACTIVE ANIMATIONS
+     =========================== */
+  
+  @keyframes ripple {
+    0% {
+      transform: scale(0);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
+  
+  @keyframes bounce-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.3);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.05);
+    }
+    70% {
+      transform: scale(0.95);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  
+  @keyframes shake {
+    0%, 100% {
+      transform: translateX(0);
+    }
+    25% {
+      transform: translateX(-10px);
+    }
+    75% {
+      transform: translateX(10px);
+    }
+  }
+  
+  @keyframes wiggle {
+    0%, 100% {
+      transform: rotate(0deg);
+    }
+    25% {
+      transform: rotate(-5deg);
+    }
+    75% {
+      transform: rotate(5deg);
+    }
+  }
+  
+  /* ===========================
+     LOADING ANIMATIONS
+     =========================== */
+  
+  @keyframes spinner {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  
+  @keyframes dots-pulse {
+    0%, 100% {
+      opacity: 0.3;
+      transform: scale(0.8);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.2);
+    }
+  }
+  
+  @keyframes loading-bar {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
+  }
+  
+  @keyframes skeleton-loading {
+    0% {
+      background-position: -200% 0;
+    }
+    100% {
+      background-position: 200% 0;
+    }
+  }
+  
+  /* ===========================
+     PROGRESS ANIMATIONS
+     =========================== */
+  
+  @keyframes progress-fill {
+    from {
+      width: 0%;
+    }
+    to {
+      width: var(--progress-width, 100%);
+    }
+  }
+  
+  @keyframes progress-glow {
+    0%, 100% {
+      box-shadow: 
+        0 0 10px rgba(255, 107, 53, 0.5),
+        inset 0 0 10px rgba(255, 107, 53, 0.3);
+    }
+    50% {
+      box-shadow: 
+        0 0 20px rgba(255, 107, 53, 0.7),
+        inset 0 0 15px rgba(255, 107, 53, 0.5);
+    }
+  }
+  
+  /* ===========================
+     PARTICLE EFFECTS
+     =========================== */
+  
+  @keyframes particle-float-up {
+    0% {
+      transform: translateY(100vh) translateX(0);
+      opacity: 0;
+    }
+    10% {
+      opacity: 1;
+    }
+    90% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(-100vh) translateX(50px);
+      opacity: 0;
+    }
+  }
+  
+  @keyframes particle-drift {
+    0% {
+      transform: translate(0, 0);
+    }
+    25% {
+      transform: translate(20px, -30px);
+    }
+    50% {
+      transform: translate(-15px, -60px);
+    }
+    75% {
+      transform: translate(25px, -90px);
+    }
+    100% {
+      transform: translate(0, -120px);
+      opacity: 0;
+    }
+  }
+  
+  /* ===========================
+     SCANLINE EFFECTS
+     =========================== */
+  
+  @keyframes scanline-vertical {
+    0% {
+      top: -2px;
+    }
+    100% {
+      top: 100%;
+    }
+  }
+  
+  @keyframes scanline-horizontal {
+    0% {
+      left: -100%;
+    }
+    100% {
+      left: 100%;
+    }
+  }
+  
+  /* ===========================
+     NEON EFFECTS
+     =========================== */
+  
+  @keyframes neon-flicker {
+    0%, 100% {
+      opacity: 1;
+      text-shadow: 
+        0 0 10px rgba(255, 107, 53, 0.8),
+        0 0 20px rgba(255, 107, 53, 0.6),
+        0 0 30px rgba(255, 107, 53, 0.4);
+    }
+    90% {
+      opacity: 1;
+    }
+    92% {
+      opacity: 0.7;
+    }
+    94% {
+      opacity: 1;
+    }
+    96% {
+      opacity: 0.8;
+    }
+    98% {
+      opacity: 1;
+    }
+  }
+  
+  @keyframes neon-glow {
+    0%, 100% {
+      box-shadow: 
+        0 0 5px rgba(255, 107, 53, 0.5),
+        0 0 10px rgba(255, 107, 53, 0.4),
+        0 0 15px rgba(255, 107, 53, 0.3),
+        0 0 20px rgba(255, 107, 53, 0.2);
+    }
+    50% {
+      box-shadow: 
+        0 0 10px rgba(255, 107, 53, 0.8),
+        0 0 20px rgba(255, 107, 53, 0.6),
+        0 0 30px rgba(255, 107, 53, 0.4),
+        0 0 40px rgba(255, 107, 53, 0.3);
+    }
+  }
+  
+  /* ===========================
+     CYBERPUNK EFFECTS
+     =========================== */
+  
+  @keyframes cyber-glitch {
+    0%, 95%, 100% {
+      transform: translate(0);
+      filter: hue-rotate(0deg);
+    }
+    96% {
+      transform: translate(-3px, 2px);
+      filter: hue-rotate(90deg);
+    }
+    97% {
+      transform: translate(3px, -2px);
+      filter: hue-rotate(180deg);
+    }
+    98% {
+      transform: translate(-2px, -3px);
+      filter: hue-rotate(270deg);
+    }
+  }
+  
+  @keyframes hologram {
+    0%, 100% {
+      opacity: 0.9;
+      transform: translateY(0);
+    }
+    50% {
+      opacity: 0.7;
+      transform: translateY(-2px);
+    }
+  }
+  
+  @keyframes data-stream {
+    0% {
+      transform: translateY(-100%);
+      opacity: 0;
+    }
+    10% {
+      opacity: 1;
+    }
+    90% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(100%);
+      opacity: 0;
+    }
+  }
+  
+  /* ===========================
+     UTILITY ANIMATION CLASSES
+     =========================== */
+  
+  [data-animate="fade-up"] {
+    animation: fade-up 0.6s ease-out both;
+  }
+  
+  [data-animate="fade-down"] {
+    animation: fade-down 0.6s ease-out both;
+  }
+  
+  [data-animate="fade-left"] {
+    animation: fade-left 0.6s ease-out both;
+  }
+  
+  [data-animate="fade-right"] {
+    animation: fade-right 0.6s ease-out both;
+  }
+  
+  [data-animate="scale-up"] {
+    animation: scale-up 0.6s ease-out both;
+  }
+  
+  [data-animate="slide-up"] {
+    animation: slide-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  
+  [data-animate="bounce-in"] {
+    animation: bounce-in 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55) both;
+  }
+  
+  /* Stagger delays for sequential animations */
+  [data-animate][data-delay="1"] { animation-delay: 0.1s; }
+  [data-animate][data-delay="2"] { animation-delay: 0.2s; }
+  [data-animate][data-delay="3"] { animation-delay: 0.3s; }
+  [data-animate][data-delay="4"] { animation-delay: 0.4s; }
+  [data-animate][data-delay="5"] { animation-delay: 0.5s; }
+  [data-animate][data-delay="6"] { animation-delay: 0.6s; }
+  
+  /* ===========================
+     ACTIVE STATE ANIMATIONS
+     =========================== */
+  
+  .status-progress-fill.active {
+    transition: width 0.4s ease-out;
+    animation: progress-glow 2s ease-in-out infinite;
+  }
+  
+  .primary-button:hover .pulse-dot {
+    animation: pulse-strong 1s infinite;
+  }
+  
+  .nav-item.active {
+    animation: fade-left 0.4s ease-out;
+  }
+  
+  /* ===========================
+     REDUCED MOTION SUPPORT
+     =========================== */
+  
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  
+    .status-dot,
+    .pulse-dot,
+    .nav-badge,
+    .logo-image {
+      animation: none !important;
+    }
+  }
+  
+  /* ===========================
+     PERFORMANCE OPTIMIZATIONS
+     =========================== */
+  
+  @keyframes gpu-accelerate {
+    0%, 100% {
+      transform: translateZ(0) scale(1);
+    }
+  }
+  
+  /* Force GPU acceleration for smooth animations */
+  .card,
+  .glass,
+  .button,
+  .modal,
+  .nav-item,
+  .status-progress-fill {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    perspective: 1000px;
+  }

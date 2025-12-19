@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DONNA AI • Intelligence Console</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/animations.css') }}">
+    <style>
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-tertiary: #1a202e;
+            --orange-primary: #ff6b35;
+            --orange-glow: #ff8c42;
+            --orange-bright: #ffaa00;
+            --orange-light: #ffc266;
+            --text-primary: #e2e8f0;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-color: rgba(255, 107, 53, 0.1);
+            --glass-bg: rgba(17, 24, 39, 0.6);
+            --glass-border: rgba(255, 107, 53, 0.2);
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Animated Background */
+        .cyberpunk-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #0a0e17 0%, #1a1625 100%);
+        }
+
+        .grid-overlay {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(255, 107, 53, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 107, 53, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            animation: gridMove 20s linear infinite;
+        }
+
+        @keyframes gridMove {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(50px, 50px); }
+        }
+
+        .particle {
+            position: absolute;
+            width: 2px;
+            height: 2px;
+            background: var(--orange-primary);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--orange-glow);
+            animation: particleFloat 15s infinite;
+        }
+
+        @keyframes particleFloat {
+            0%, 100% { transform: translate(0, 0); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translate(100px, -800px); opacity: 0; }
+        }
+
+        .glow-orb {
+            position: absolute;
+            width: 600px;
+            height: 600px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255, 107, 53, 0.1) 0%, transparent 70%);
+            filter: blur(60px);
+            animation: orbFloat 20s ease-in-out infinite;
+        }
+
+        @keyframes orbFloat {
+            0%, 100% { transform: translate(0, 0); }
+            50% { transform: translate(100px, 100px); }
+        }
+
+        /* App Container */
+        .app-container {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 280px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid var(--glass-border);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            z-index: 100;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .sidebar-header {
+            padding: 32px 24px;
+            border-bottom: 1px solid var(--border-color);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .sidebar-header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--orange-primary), transparent);
+            animation: scanline 3s linear infinite;
+        }
+
+        @keyframes scanline {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .logo-image {
+            width: 56px;
+            height: 56px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--orange-primary), var(--orange-bright));
+            padding: 2px;
+            animation: logoGlow 3s ease-in-out infinite;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            font-weight: 800;
+            color: white;
+        }
+
+        .logo-image::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, var(--orange-primary), var(--orange-bright));
+            filter: blur(12px);
+            opacity: 0.5;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes logoGlow {
+            0%, 100% { box-shadow: 0 0 20px rgba(255, 107, 53, 0.5); }
+            50% { box-shadow: 0 0 40px rgba(255, 107, 53, 0.8); }
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.6; }
+        }
+
+        .logo-text {
+            flex: 1;
+        }
+
+        .logo-title {
+            font-size: 24px;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--orange-primary), var(--orange-bright));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: -0.5px;
+            background-size: 200% auto;
+            animation: gradientShift 4s ease infinite;
+        }
+
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        .logo-subtitle {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-top: 2px;
+        }
+
+        /* Navigation */
+        .nav-list {
+            flex: 1;
+            padding: 24px 16px;
+            overflow-y: auto;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            border-radius: 10px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            margin-bottom: 6px;
+            border: 1px solid transparent;
+        }
+
+        .nav-item::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 3px;
+            height: 0;
+            background: var(--orange-primary);
+            border-radius: 0 2px 2px 0;
+            transition: height 0.3s ease;
+        }
+
+        .nav-item:hover {
+            background: rgba(255, 107, 53, 0.05);
+            color: var(--text-primary);
+            border-color: rgba(255, 107, 53, 0.2);
+        }
+
+        .nav-item:hover::before {
+            height: 60%;
+        }
+
+        .nav-item.active {
+            background: rgba(255, 107, 53, 0.1);
+            color: var(--orange-primary);
+            border-color: rgba(255, 107, 53, 0.3);
+            font-weight: 600;
+        }
+
+        .nav-item.active::before {
+            height: 80%;
+        }
+
+        .nav-item i {
+            font-size: 18px;
+            width: 24px;
+            text-align: center;
+        }
+
+        .nav-badge {
+            margin-left: auto;
+            background: var(--orange-primary);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        /* Sidebar Footer */
+        .sidebar-footer {
+            padding: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px;
+            background: rgba(255, 107, 53, 0.05);
+            border-radius: 8px;
+            border: 1px solid rgba(255, 107, 53, 0.1);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--orange-primary);
+            box-shadow: 0 0 10px var(--orange-glow);
+            animation: statusPulse 2s ease-in-out infinite;
+        }
+
+        @keyframes statusPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.2); }
+        }
+
+        .status-text {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: 280px;
+            flex: 1;
+            padding: 0;
+        }
+
+        /* Header */
+        .top-header {
+            height: 80px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--glass-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 32px;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .header-status {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 20px;
+            background: rgba(255, 107, 53, 0.05);
+            border-radius: 24px;
+            border: 1px solid rgba(255, 107, 53, 0.2);
+        }
+
+        .header-status-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--orange-primary);
+            animation: statusPulse 2s ease-in-out infinite;
+        }
+
+        .header-status-text {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .provider-switch {
+            display: flex;
+            background: rgba(255, 107, 53, 0.05);
+            border-radius: 24px;
+            padding: 4px;
+            border: 1px solid rgba(255, 107, 53, 0.2);
+        }
+
+        .provider-btn {
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .provider-btn.active {
+            background: var(--orange-primary);
+            color: white;
+            font-weight: 600;
+        }
+
+        .pill-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .icon-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            background: rgba(255, 107, 53, 0.05);
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .icon-btn:hover {
+            background: rgba(255, 107, 53, 0.1);
+            color: var(--orange-primary);
+            border-color: var(--orange-primary);
+            transform: translateY(-2px);
+        }
+
+        /* Hero Section */
+        .hero-section {
+            padding: 60px 32px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .hero-content {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 32px;
+            margin-bottom: 40px;
+        }
+
+        .hero-main {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 48px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero-main::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--orange-primary), transparent);
+            animation: scanline 4s linear infinite;
+        }
+
+        .hero-label {
+            display: inline-block;
+            padding: 6px 16px;
+            background: rgba(255, 107, 53, 0.1);
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--orange-primary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 24px;
+        }
+
+        .hero-title {
+            font-size: 42px;
+            font-weight: 800;
+            line-height: 1.2;
+            margin-bottom: 16px;
+            background: linear-gradient(135deg, var(--text-primary), var(--orange-light));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero-title .highlight {
+            background: linear-gradient(135deg, var(--orange-primary), var(--orange-bright));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero-description {
+            font-size: 16px;
+            color: var(--text-secondary);
+            line-height: 1.7;
+            margin-bottom: 40px;
+        }
+
+        /* Search Input */
+        .search-container {
+            position: relative;
+            margin-bottom: 32px;
+        }
+
+        .search-wrapper {
+            position: relative;
+            background: rgba(17, 24, 39, 0.8);
+            border: 2px solid rgba(255, 107, 53, 0.2);
+            border-radius: 16px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .search-wrapper:focus-within {
+            border-color: var(--orange-primary);
+            box-shadow: 0 0 0 4px rgba(255, 107, 53, 0.1);
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 20px 60px 20px 24px;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: var(--text-primary);
+            font-size: 16px;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .search-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .search-icon {
+            position: absolute;
+            right: 24px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            pointer-events: none;
+            font-size: 18px;
+        }
+
+        /* Search Options */
+        .search-options {
+            display: flex;
+            gap: 24px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .option-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .option-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .option-pills {
+            display: flex;
+            gap: 8px;
+        }
+
+        .option-pill, .chip {
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            background: rgba(17, 24, 39, 0.5);
+            color: var(--text-secondary);
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .option-pill:hover, .chip:hover {
+            background: rgba(255, 107, 53, 0.1);
+            border-color: var(--orange-primary);
+            color: var(--text-primary);
+        }
+
+        .option-pill.active, .chip.chip-active {
+            background: var(--orange-primary);
+            border-color: var(--orange-primary);
+            color: white;
+            font-weight: 600;
+        }
+
+        /* Primary Button */
+        .primary-btn {
+            padding: 16px 32px;
+            background: linear-gradient(135deg, var(--orange-primary), var(--orange-bright));
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(255, 107, 53, 0.3);
+        }
+
+        .primary-btn::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transform: translateX(-100%);
+            transition: transform 0.6s ease;
+        }
+
+        .primary-btn:hover::before {
+            transform: translateX(100%);
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(255, 107, 53, 0.5);
+        }
+
+        .primary-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Status Widget */
+        .status-widget {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 24px;
+            height: fit-content;
+        }
+
+        .widget-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .widget-title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .widget-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: rgba(255, 107, 53, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--orange-primary);
+        }
+
+        .widget-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .recent-item {
+            padding: 14px;
+            border-radius: 10px;
+            background: rgba(255, 107, 53, 0.02);
+            border: 1px solid rgba(255, 107, 53, 0.1);
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .recent-item:hover {
+            background: rgba(255, 107, 53, 0.05);
+            border-color: rgba(255, 107, 53, 0.3);
+            transform: translateX(4px);
+        }
+
+        .recent-query {
+            font-size: 14px;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+
+        .recent-meta {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 24px;
+        }
+
+        .stat-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 28px;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--orange-primary), var(--orange-bright));
+            transform: scaleX(0);
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover::before {
+            transform: scaleX(1);
+        }
+
+        .stat-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--orange-primary);
+        }
+
+        .stat-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: rgba(255, 107, 53, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--orange-primary);
+        }
+
+        .stat-value {
+            font-size: 36px;
+            font-weight: 800;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+
+        .stat-change {
+            font-size: 13px;
+            color: var(--orange-primary);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        /* Report View */
+        #report-view {
+            padding: 40px 32px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .report-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 32px;
+            padding: 20px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+        }
+
+        .report-content {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 32px;
+        }
+
+        .report-section-block {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            padding: 32px;
+            margin-bottom: 24px;
+        }
+
+        .section-heading {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .section-body {
+            color: var(--text-secondary);
+            line-height: 1.8;
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .hero-content {
+                grid-template-columns: 1fr;
+            }
+            .report-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 1024px) {
+            .main-content {
+                margin-left: 0;
+            }
+            .sidebar {
+                transform: translateX(-100%);
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Animated Background -->
+    <div class="cyberpunk-bg">
+        <div class="grid-overlay"></div>
+        <div class="glow-orb" style="top: -200px; left: -200px;"></div>
+        <div class="glow-orb" style="bottom: -200px; right: -200px; animation-delay: -10s;"></div>
+    </div>
+
+    <div class="app-container" id="app-shell">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-container">
+                    <div class="logo-image">D</div>
+                    <div class="logo-text">
+                        <div class="logo-title">DONNA AI</div>
+                        <div class="logo-subtitle">Intelligence</div>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="nav-list">
+                <div class="nav-item active" data-view="home">
+                    <i class="fa-solid fa-house"></i>
+                    <span>Home</span>
+                </div>
+                <div class="nav-item" data-view="search">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span>New Search</span>
+                </div>
+                <div class="nav-item" data-view="reports">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <span>Recent Reports</span>
+                    <span class="nav-badge">3</span>
+                </div>
+                <div class="nav-item" data-view="saved">
+                    <i class="fa-solid fa-star"></i>
+                    <span>Saved Searches</span>
+                    <span class="nav-badge">7</span>
+                </div>
+                <div class="nav-item" data-view="analytics">
+                    <i class="fa-solid fa-wave-square"></i>
+                    <span>Analytics</span>
+                </div>
+                <div class="nav-item" data-view="settings">
+                    <i class="fa-solid fa-gear"></i>
+                    <span>Settings</span>
+                </div>
+                <div class="nav-item" data-view="help">
+                    <i class="fa-solid fa-circle-question"></i>
+                    <span>Help</span>
+                </div>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="status-indicator">
+                    <div class="status-dot" id="sidebar-status-dot"></div>
+                    <div class="status-text" id="sidebar-status-label">System Online</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Top Header -->
+            <header class="top-header">
+                <div class="header-left">
+                    <div class="header-status">
+                        <div class="header-status-dot"></div>
+                        <div class="header-status-text" id="header-connection">Idle • Ready for investigation</div>
+                    </div>
+                </div>
+
+                <div class="header-right">
+                    <div class="provider-switch" id="provider-toggle">
+                        <button class="provider-btn active" data-provider-mode="cloud">
+                            <span class="pill-dot"></span>
+                            Cloud LLM
+                        </button>
+                        <button class="provider-btn" data-provider-mode="local">
+                            <span class="pill-dot"></span>
+                            Local LLM
+                        </button>
+                    </div>
+                    <button class="icon-btn" id="theme-toggle" title="Toggle theme">
+                        <i class="fa-solid fa-moon"></i>
+                    </button>
+                    <button class="icon-btn" title="History">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                    </button>
+                    <button class="icon-btn" title="Settings">
+                        <i class="fa-solid fa-sliders"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Hero Section / Home View -->
+            <section class="hero-section" data-view-panel="home">
+                <div class="hero-content">
+                    <!-- Main Search Panel -->
+                    <div class="hero-main">
+                        <div class="hero-label">Intelligence Search</div>
+                        <h1 class="hero-title">Start an intelligence gathering <span class="highlight">operation</span></h1>
+                        <p class="hero-description">
+                            Query both surface and dark web in parallel. Results are normalized, enriched, and transformed into a structured intelligence report.
+                        </p>
+
+                        <!-- Search Form -->
+                        <form id="search-form">
+                            <div class="search-container">
+                                <div class="search-wrapper">
+                                    <input 
+                                        type="text" 
+                                        class="search-input" 
+                                        id="search-query"
+                                        placeholder="Enter search query... (e.g., rockyou, linkedin breach, medibank)"
+                                    >
+                                    <div class="search-icon">
+                                        <i class="fa-solid fa-magnifying-glass"></i>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Hidden inputs for form data -->
+                            <input type="hidden" id="search-mode" value="both">
+                            <input type="hidden" id="search-depth" value="standard">
+
+                            <!-- Search Options -->
+                            <div class="search-options">
+                                <div class="option-group">
+                                    <div class="option-label">Scope</div>
+                                    <div class="option-pills">
+                                        <button type="button" class="option-pill mode-pill" data-mode="dark">
+                                            <span class="pill-dot"></span>
+                                            Dark Web
+                                        </button>
+                                        <button type="button" class="option-pill mode-pill active" data-mode="both">
+                                            <span class="pill-dot"></span>
+                                            Both
+                                        </button>
+                                        <button type="button" class="option-pill mode-pill" data-mode="surface">
+                                            <span class="pill-dot"></span>
+                                            Surface Web
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="option-group">
+                                    <div class="option-label">Profile</div>
+                                    <div class="option-pills">
+                                        <button type="button" class="chip" data-depth="quick">Quick</button>
+                                        <button type="button" class="chip chip-active" data-depth="standard">Standard</button>
+                                        <button type="button" class="chip" data-depth="deep">Deep</button>
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="primary-btn" id="search-submit">
+                                    <span>Start Intelligence Gathering</span>
+                                    <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Status Widget -->
+                    <div class="status-widget">
+                        <div class="widget-header">
+                            <div class="widget-title-wrap">
+                                <div class="widget-icon">
+                                    <i class="fa-solid fa-clock-rotate-left"></i>
+                                </div>
+                                <div class="widget-title">Recent Intelligence Queries</div>
+                            </div>
+                        </div>
+
+                        <ul id="recent-list">
+                            <li class="recent-item">
+                                <div class="recent-query">RockYou Data Leak</div>
+                                <div class="recent-meta">Completed • 2 hours ago</div>
+                            </li>
+                            <li class="recent-item">
+                                <div class="recent-query">LinkedIn Breach Analysis</div>
+                                <div class="recent-meta">Completed • 5 hours ago</div>
+                            </li>
+                            <li class="recent-item">
+                                <div class="recent-query">Medibank Investigation</div>
+                                <div class="recent-meta">Completed • Yesterday</div>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-header">
+                            <div class="stat-label">Total Searches</div>
+                            <div class="stat-icon">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                            </div>
+                        </div>
+                        <div class="stat-value">247</div>
+                        <div class="stat-change">
+                            <i class="fa-solid fa-arrow-up"></i>
+                            +12% this week
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-header">
+                            <div class="stat-label">Data Sources</div>
+                            <div class="stat-icon">
+                                <i class="fa-solid fa-database"></i>
+                            </div>
+                        </div>
+                        <div class="stat-value">1,342</div>
+                        <div class="stat-change">
+                            <i class="fa-solid fa-arrow-up"></i>
+                            +24 new sources
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-header">
+                            <div class="stat-label">Intelligence Reports</div>
+                            <div class="stat-icon">
+                                <i class="fa-solid fa-file-shield"></i>
+                            </div>
+                        </div>
+                        <div class="stat-value">89</div>
+                        <div class="stat-change">
+                            <i class="fa-solid fa-arrow-up"></i>
+                            +5 this month
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Status Panel (hidden by default) -->
+                <div id="status-panel" class="hidden" style="margin-top: 40px; padding: 24px; background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+                        <h3 style="font-size: 18px; font-weight: 600;">Search Progress</h3>
+                        <div style="display: flex; gap: 8px;">
+                            <button id="status-pause" class="icon-btn" title="Pause">
+                                <i class="fa-solid fa-pause"></i>
+                            </button>
+                            <button id="status-cancel" class="icon-btn" title="Cancel">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="status-subtitle" style="color: var(--text-secondary); margin-bottom: 16px;">Initializing...</div>
+                    <div style="background: rgba(255, 107, 53, 0.1); border-radius: 8px; height: 8px; overflow: hidden; margin-bottom: 8px;">
+                        <div id="status-progress-fill" style="height: 100%; background: var(--orange-primary); width: 0%; transition: width 0.3s ease;"></div>
+                    </div>
+                    <div id="status-progress-label" style="font-size: 13px; color: var(--text-muted); text-align: right;">0%</div>
+                    <ul id="status-steps" style="margin-top: 20px; display: flex; flex-direction: column; gap: 8px; list-style: none;">
+                        <li data-phase="tor" style="display: flex; justify-content: space-between; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+                            <span>Tor Circuit</span>
+                            <span class="step-state" style="color: var(--text-muted);">Pending</span>
+                        </li>
+                        <li data-phase="searching" style="display: flex; justify-content: space-between; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+                            <span>Search Engines</span>
+                            <span class="step-state" style="color: var(--text-muted);">Pending</span>
+                        </li>
+                        <li data-phase="scraping" style="display: flex; justify-content: space-between; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+                            <span>Scraping Sources</span>
+                            <span class="step-state" style="color: var(--text-muted);">Pending</span>
+                        </li>
+                        <li data-phase="processing" style="display: flex; justify-content: space-between; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+                            <span>Processing Data</span>
+                            <span class="step-state" style="color: var(--text-muted);">Pending</span>
+                        </li>
+                        <li data-phase="completed" style="display: flex; justify-content: space-between; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+                            <span>Building Report</span>
+                            <span class="step-state" style="color: var(--text-muted);">Pending</span>
+                        </li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- Report View (hidden by default) -->
+            <div id="report-view" class="hidden">
+                <div class="report-toolbar">
+                    <div>
+                        <button id="report-back" class="icon-btn" title="Back to Home">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                    </div>
+                    <div style="flex: 1; padding: 0 20px;">
+                        <h2 id="report-query-label" style="font-size: 18px; font-weight: 600; margin-bottom: 4px;">Query: "—"</h2>
+                        <p id="report-meta-label" style="font-size: 13px; color: var(--text-muted);">Sources: 0 • Emails: 0 • Domains: 0 • IPs: 0</p>
+                    </div>
+                    <div style="display: flex; gap: 8px; position: relative;">
+                        <button id="report-save" class="icon-btn" title="Save Report">
+                            <i class="fa-solid fa-bookmark"></i>
+                        </button>
+                        <button id="report-export-button" class="icon-btn" title="Export">
+                            <i class="fa-solid fa-download"></i>
+                        </button>
+                        <div id="export-menu" class="hidden" style="position: absolute; top: 50px; right: 0; background: var(--bg-secondary); border: 1px solid var(--glass-border); border-radius: 12px; padding: 8px; min-width: 150px; z-index: 100;">
+                            <button data-export-format="json" style="width: 100%; padding: 10px; background: transparent; border: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 6px; transition: background 0.2s;">
+                                <i class="fa-solid fa-code"></i> JSON
+                            </button>
+                            <button data-export-format="csv" style="width: 100%; padding: 10px; background: transparent; border: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 6px; transition: background 0.2s;">
+                                <i class="fa-solid fa-table"></i> CSV
+                            </button>
+                            <button data-export-format="markdown" style="width: 100%; padding: 10px; background: transparent; border: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 6px; transition: background 0.2s;">
+                                <i class="fa-solid fa-file-lines"></i> Markdown
+                            </button>
+                        </div>
+                        <button id="report-rerun" class="primary-btn" style="padding: 10px 20px;">
+                            <i class="fa-solid fa-rotate-right"></i>
+                            Rerun
+                        </button>
+                    </div>
+                </div>
+
+                <div class="report-content">
+                    <div id="report-primary"></div>
+                    <div id="report-secondary"></div>
+                </div>
+            </div>
+
+            <!-- Other View Panels (placeholders) -->
+            <div id="reports-panel" class="hidden" style="padding: 40px 32px;">
+                <h2 style="font-size: 32px; font-weight: 700; margin-bottom: 24px;">Recent Reports</h2>
+                <p style="color: var(--text-secondary);">Your recent intelligence reports will appear here.</p>
+            </div>
+
+            <div id="saved-panel" class="hidden" style="padding: 40px 32px;">
+                <h2 style="font-size: 32px; font-weight: 700; margin-bottom: 24px;">Saved Searches</h2>
+                <p style="color: var(--text-secondary);">Your saved searches will appear here.</p>
+            </div>
+
+            <div id="analytics-panel" class="hidden" style="padding: 40px 32px;">
+                <h2 style="font-size: 32px; font-weight: 700; margin-bottom: 24px;">Analytics</h2>
+                <p style="color: var(--text-secondary);">Analytics dashboard coming soon.</p>
+            </div>
+
+            <div id="settings-panel" class="hidden" style="padding: 40px 32px;">
+                <h2 style="font-size: 32px; font-weight: 700; margin-bottom: 24px;">Settings</h2>
+                <p style="color: var(--text-secondary);">Settings panel coming soon.</p>
+            </div>
+
+            <div id="help-panel" class="hidden" style="padding: 40px 32px;">
+                <h2 style="font-size: 32px; font-weight: 700; margin-bottom: 24px;">Help & Documentation</h2>
+                <p style="color: var(--text-secondary);">Help documentation coming soon.</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Backend-connected application script -->
+    <!-- Socket.IO client with CDN fallback -->
+    <script>
+        // Try to load Socket.IO from server first, fallback to CDN
+        (function() {
+            const script = document.createElement('script');
+            script.src = '/socket.io/socket.io.js';
+            script.onerror = function() {
+                // Fallback to CDN if server version fails
+                const cdnScript = document.createElement('script');
+                cdnScript.src = 'https://cdn.socket.io/4.5.4/socket.io.min.js';
+                document.head.appendChild(cdnScript);
+            };
+            document.head.appendChild(script);
+        })();
+    </script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

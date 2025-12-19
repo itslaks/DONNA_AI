@@ -1,0 +1,191 @@
+##############################
+# CORE OS & EDITOR GARBAGE
+##############################
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Linux
+*~
+
+##############################
+# PYTHON RUNTIME & BUILD
+##############################
+
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+wheels/
+
+##############################
+# VIRTUAL ENVIRONMENTS
+##############################
+
+venv/
+.venv/
+env/
+.env/
+ENV/
+.python-version
+
+##############################
+# PACKAGE MANAGERS
+##############################
+
+pip-log.txt
+pip-delete-this-directory.txt
+poetry.lock
+Pipfile.lock
+
+##############################
+# JUPYTER / IPYTHON
+##############################
+
+.ipynb_checkpoints/
+.profile_default/
+.ipython/
+
+##############################
+# AI / ML / DATA SCIENCE
+##############################
+
+# Large datasets
+data/
+datasets/
+dataset/
+raw_data/
+processed_data/
+
+# Models & weights
+models/
+checkpoints/
+weights/
+*.h5
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.joblib
+*.pkl
+
+# Experiment tracking
+mlruns/
+wandb/
+tensorboard/
+runs/
+logs/
+
+##############################
+# ENV / SECRETS / KEYS
+##############################
+
+.env
+.env.*
+*.env
+secrets/
+keys/
+*.pem
+*.key
+*.crt
+*.cer
+*.pfx
+*.keystore
+*.jks
+
+##############################
+# DATABASES
+##############################
+
+*.db
+*.sqlite
+*.sqlite3
+*.sqlitedb
+*.mdb
+
+##############################
+# LOGS & TEMP FILES
+##############################
+
+*.log
+*.tmp
+*.temp
+*.swp
+*.bak
+*.old
+*.cache
+
+##############################
+# IDEs
+##############################
+
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# JetBrains
+.idea/
+*.iml
+
+# Spyder
+.spyderproject
+.spyproject
+
+##############################
+# TESTING / COVERAGE
+##############################
+
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+##############################
+# GIT / SECURITY
+##############################
+
+# Prevent accidental credential leaks
+*.token
+*.auth
+*.credentials
+
+##############################
+# ARCHIVES & MEDIA
+##############################
+
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+*.iso
+
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.wav
+*.mp3
+
+##############################
+# DOCKER
+##############################
+
+docker-compose.override.yml
+*.pid
