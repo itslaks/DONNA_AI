@@ -3,82 +3,81 @@ API routes for DONNA AI.
 Handles search initiation, status polling, history, and exports.
 """
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, session, current_app, send_file
 from datetime import datetime
 import uuid
 
 # Import from your modules
 from search_orchestrator import run_search
-from export_helpers import export_pdf, export_markdown, export_json, export_csv
+from exporter import export_pdf, export_markdown, export_json, export_csv 
 from models import SearchRecord, save_search, get_search, list_searches
 from app import task_queue, record_search_in_session, update_search_status_in_session
 
-api_bp = Blueprint('api', __name__)
 
+api_bp = Blueprint("api", __name__)
 
-@api_bp.route('/search', methods=['POST'])
-def start_search():
-    """
-    Initiate a new intelligence search.
-    
-    Payload:
-    {
-        "query": "search terms",
-        "mode": "both" | "dark" | "surface",
-        "advanced": {
-            "depth_profile": "quick" | "standard" | "deep",
-            "provider_mode": "cloud" | "local"
-        }
-    }
-    """
-    try:
-        data = request.json
-        query = data.get('query', '').strip()
-        mode = data.get('mode', 'both')
-        advanced = data.get('advanced', {})
-        
-        if not query:
-            return jsonify({'error': 'Query is required'}), 400
-        
-        # Generate search ID
-        search_id = str(uuid.uuid4())
-        
-        # Create search record
-        record = SearchRecord(search_id, query, mode)
-        save_search(record)
-        
-        # Save to session
-        record_search_in_session(query, mode, search_id, status='queued')
-        
-        # Enqueue background job
-        job = task_queue.enqueue(
-            run_search,
-            search_id=search_id,
-            query=query,
-            mode=mode,
-            advanced=advanced,
-            job_timeout=3600  # 1 hour timeout
-        )
-        
+@api_bp.route("/search", methods=["POST"])
+def search():
+    queue = current_app.extensions.get("task_queue")
+
+    if queue is None:
         return jsonify({
-            'success': True,
-            'search_id': search_id,
-            'job_id': job.id,
-            'status': 'queued',
-            'message': 'Search queued successfully'
-        }), 202
-        
+            "error": "Search queue unavailable. Redis is not running.",
+            "status": 503
+        }), 503
+
+    data = request.get_json()
+    query = data.get("query")
+    mode = data.get("mode")
+    advanced = data.get("advanced", {})
+
+    # Create job - job_id will be retrieved from RQ context in the task
+    job = queue.enqueue(
+        "tasks.search_task",
+        query=query,
+        mode=mode,
+        advanced=advanced,
+        job_timeout=None
+    )
+
+    # Use job_id as search_id since they're the same identifier
+    search_id = job.id
+    
+    # Record search in session for history tracking
+    try:
+        record_search_in_session(query, mode, search_id, "queued")
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        current_app.logger.warning(f"Failed to record search in session: {e}")
+
+    return jsonify({
+        "job_id": job.id,
+        "search_id": search_id,
+        "status": "queued"
+    }), 202
 
 
 @api_bp.route('/search/<search_id>/status', methods=['GET'])
 def get_search_status(search_id):
     """Get status and results of a search."""
     try:
+        # Try to get from models
         record = get_search(search_id)
         
         if not record:
+            # Check if it's in session history as fallback
+            from flask import session
+            history = session.get('search_history', [])
+            for item in history:
+                if item.get('id') == search_id:
+                    return jsonify({
+                        'search_id': search_id,
+                        'status': item.get('status', 'unknown'),
+                        'query': item.get('query', ''),
+                        'mode': item.get('scope', 'both'),
+                        'created_at': item.get('created_at', ''),
+                        'result': None
+                    })
+            
             return jsonify({'error': 'Search not found'}), 404
         
         response = {
@@ -177,15 +176,21 @@ def export_report():
 def get_providers():
     """Get current AI provider configuration."""
     try:
-        import ai_provider
+        from flask import current_app, session
+        from config import get_config
+        
+        config = get_config()
+        active_mode = session.get('provider_mode', config.AI_PROVIDER_MODE)
         
         return jsonify({
-            'active_mode': ai_provider.get_active_provider_mode(),
-            'default_model': ai_provider.get_default_model(),
-            'gemini_available': ai_provider.GEMINI_AVAILABLE,
+            'active_mode': active_mode,
+            'available_modes': ['cloud', 'local'],
+            'gemini_configured': bool(config.GEMINI_API_KEY),
+            'ollama_configured': bool(config.OLLAMA_ENDPOINT)
         })
         
     except Exception as e:
+        current_app.logger.error(f"Error getting providers: {e}")
         return jsonify({'error': str(e)}), 500
 
 
@@ -193,17 +198,26 @@ def get_providers():
 def select_provider():
     """Change active AI provider mode."""
     try:
-        data = request.json
+        from flask import current_app, session
+        
+        data = request.json or {}
         mode = data.get('provider_mode', 'cloud')
         
-        import ai_provider
-        ai_provider.set_active_provider(mode)
+        if mode not in ['cloud', 'local']:
+            return jsonify({'error': 'Invalid provider mode. Must be "cloud" or "local"'}), 400
+        
+        # Store in session
+        session['provider_mode'] = mode
+        session.modified = True
+        
+        current_app.logger.info(f"Provider mode changed to: {mode}")
         
         return jsonify({
             'success': True,
-            'active_mode': ai_provider.get_active_provider_mode(),
+            'active_mode': mode,
             'message': f'Switched to {mode} mode'
         })
         
     except Exception as e:
+        current_app.logger.error(f"Error selecting provider: {e}")
         return jsonify({'error': str(e)}), 500

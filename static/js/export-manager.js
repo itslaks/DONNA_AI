@@ -2,9 +2,7 @@ export const ExportManager = {
   async handleExport(format, result) {
     console.log(`📤 Exporting as ${format}...`);
     
-    const API_BASE = window.location.hostname === 'localhost' 
-      ? 'http://localhost:5000' 
-      : window.location.origin;
+    const API_BASE = window.location.origin;
     
     try {
       const res = await fetch(`${API_BASE}/api/export`, {

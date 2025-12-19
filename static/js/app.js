@@ -40,10 +40,8 @@ const UI = {
   heroSection: document.querySelector('[data-view-panel="home"]'),
   reportView: $("#report-view"),
   reportsPanel: $("#reports-panel"),
-  savedPanel: $("#saved-panel"),
+  newsPanel: $("#news-panel"),
   analyticsPanel: $("#analytics-panel"),
-  settingsPanel: $("#settings-panel"),
-  helpPanel: $("#help-panel"),
   searchForm: $("#search-form"),
   searchInput: $("#search-query"),
   searchModeButtons: $$(".mode-pill"),
@@ -56,7 +54,7 @@ const UI = {
   statusSubtitle: $("#status-subtitle"),
   statusProgressLabel: $("#status-progress-label"),
   statusProgressFill: $("#status-progress-fill"),
-  statusSteps: $("#status-steps"),
+  statusSteps: document.querySelector(".steps-container-3d"),
   statusPause: $("#status-pause"),
   statusCancel: $("#status-cancel"),
   recentList: $("#recent-list"),
@@ -172,23 +170,18 @@ window.Toast = Toast;
 
 const API = {
   // Automatically detect base URL
-  baseURL: (() => {
-    // If running on localhost, connect to backend on port 5000
-    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-      return 'http://localhost:5000';
-    }
-    // Otherwise use the same origin (for production deployments)
-    return window.location.origin;
-  })(),
+  baseURL: window.location.origin,
 
   async get(path) {
     const url = path.startsWith('http') ? path : `${this.baseURL}${path}`;
     
+    console.log(`🌐 API GET: ${url}`);
+    
     try {
       const res = await fetch(url, { 
-        headers: { "Content-Type": "application/json" } 
+        headers: { "Content-Type": "application/json" },
+        credentials: 'same-origin'  // Important for session cookies
       });
-      
       // Check if response is JSON before parsing
       const contentType = res.headers.get("content-type");
       if (!contentType || !contentType.includes("application/json")) {
@@ -210,10 +203,13 @@ const API = {
   async post(path, body) {
     const url = path.startsWith('http') ? path : `${this.baseURL}${path}`;
     
+    console.log(`🌐 API POST: ${url}`, body);
+    
     try {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: 'same-origin',  // Important for session cookies
         body: JSON.stringify(body),
       });
       
@@ -318,46 +314,47 @@ function setSearchStatus(phase, message, progress) {
   
   UI.statusPanel.classList.remove("hidden");
   UI.statusSubtitle.textContent = message || "Processing...";
-  UI.statusProgressFill.classList.add("active");
   
   // Ensure progress is between 0 and 100
   const clampedProgress = Math.max(0, Math.min(progress || 0, 100));
+  
+  // Update progress bar
   UI.statusProgressFill.style.width = `${clampedProgress}%`;
   UI.statusProgressLabel.textContent = `${Math.round(clampedProgress)}%`;
+  
 
-  // Update step indicators
+  // Update step indicators with new structure
   const phaseMap = {
     tor: "tor",
-    searching: "search",
-    scraping: "scrape",
-    processing: "process",
-    completed: "report",
+    searching: "searching",
+    scraping: "scraping",
+    processing: "processing",
+    completed: "completed",
   };
 
-  const currentStep = phaseMap[phase];
+  const currentStep = phaseMap[phase] || phase;
+  const stepOrder = ["tor", "searching", "scraping", "processing", "completed"];
+  const currentIndex = stepOrder.indexOf(currentStep);
   
-  UI.statusSteps.querySelectorAll("li").forEach((li) => {
-    const stepPhase = li.getAttribute("data-phase");
-    const stateSpan = li.querySelector(".step-state");
+  UI.statusSteps.querySelectorAll(".step-card").forEach((card) => {
+    const stepPhase = card.getAttribute("data-phase");
+    const stateSpan = card.querySelector(".step-state");
     if (!stateSpan || !stepPhase) return;
+    
+    // Remove all state classes
+    card.classList.remove("active", "completed");
     
     if (stepPhase === currentStep) {
       stateSpan.textContent = "Active";
-      stateSpan.style.color = "var(--accent-alt)";
-      li.style.opacity = "1";
+      card.classList.add("active");
     } else {
-      const stepOrder = ["tor", "search", "scrape", "process", "report"];
-      const currentIndex = stepOrder.indexOf(currentStep);
       const stepIndex = stepOrder.indexOf(stepPhase);
       
-      if (stepIndex < currentIndex) {
-        stateSpan.textContent = "✓";
-        stateSpan.style.color = "var(--success)";
-        li.style.opacity = "0.7";
+      if (stepIndex < currentIndex && currentIndex >= 0) {
+        stateSpan.textContent = "✓ Complete";
+        card.classList.add("completed");
       } else {
         stateSpan.textContent = "Pending";
-        stateSpan.style.color = "var(--text-muted)";
-        li.style.opacity = "0.5";
       }
     }
   });
@@ -366,9 +363,20 @@ function setSearchStatus(phase, message, progress) {
 function clearSearchStatus() {
   if (!UI.statusPanel) return;
   UI.statusPanel.classList.add("hidden");
-  UI.statusProgressFill.classList.remove("active");
   UI.statusProgressFill.style.width = "0%";
   UI.statusProgressLabel.textContent = "0%";
+  
+  
+  // Reset all step cards
+  if (UI.statusSteps) {
+    UI.statusSteps.querySelectorAll(".step-card").forEach((card) => {
+      card.classList.remove("active", "completed");
+      const stateSpan = card.querySelector(".step-state");
+      if (stateSpan) {
+        stateSpan.textContent = "Pending";
+      }
+    });
+  }
 }
 
 // ============================================================================
@@ -382,10 +390,8 @@ function switchView(view) {
     home: UI.heroSection,
     search: UI.reportView,
     reports: UI.reportsPanel,
-    saved: UI.savedPanel,
+    news: UI.newsPanel,
     analytics: UI.analyticsPanel,
-    settings: UI.settingsPanel,
-    help: UI.helpPanel,
   };
   
   // Hide all views
@@ -436,11 +442,19 @@ async function handleSearchSubmit(e) {
 
     // Submit search to backend
     const res = await API.startSearch({ query, mode, advanced });
-    state.activeSearchId = res.search_id;
+    // Use search_id if available, otherwise fall back to job_id
+    state.activeSearchId = res.search_id || res.job_id;
     state.activeJobId = res.job_id;
 
     console.log("✅ Search queued:", res);
     Toast.success("Search queued successfully");
+    
+    // Auto-scroll to status panel
+    setTimeout(() => {
+      if (UI.statusPanel) {
+        UI.statusPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 300);
 
     // Wait for Socket.IO to be available
     let retries = 0;
@@ -639,6 +653,113 @@ async function refreshRecent() {
 }
 
 // ============================================================================
+// LOAD ALL REPORTS VIEW
+// ============================================================================
+
+async function loadAllReports() {
+  // Check for new reports list structure first
+  const reportsList = document.getElementById('reports-list');
+  
+  if (reportsList) {
+    // New structure
+    try {
+      const history = await API.getHistory();
+      const reports = history.items || [];
+      
+      if (reports.length === 0) {
+        reportsList.innerHTML = '<p style="color: var(--text-secondary); text-align: center; padding: 40px;">No reports yet. Start a search to generate reports.</p>';
+        return;
+      }
+      
+      reportsList.innerHTML = reports.map(report => {
+        const date = new Date(report.created_at || report.timestamp);
+        const statusColor = report.status === 'completed' ? 'var(--success)' : 
+                           report.status === 'failed' ? 'var(--error)' : 'var(--warning)';
+        
+        return `
+          <div class="report-card" style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 24px; cursor: pointer; transition: all 0.3s;" onclick="loadReportById('${report.id}')">
+            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px;">
+              <h3 style="font-size: 18px; font-weight: 600; color: var(--text-primary);">${report.query || 'Untitled Search'}</h3>
+              <span style="padding: 4px 12px; background: ${statusColor}20; color: ${statusColor}; border-radius: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase;">
+                ${report.status}
+              </span>
+            </div>
+            <div style="display: flex; gap: 16px; color: var(--text-secondary); font-size: 13px; margin-bottom: 12px;">
+              <span><i class="fa-solid fa-layer-group"></i> ${report.mode || 'both'}</span>
+              <span><i class="fa-solid fa-clock"></i> ${date.toLocaleDateString()}</span>
+            </div>
+            <p style="color: var(--text-muted); font-size: 14px;">Click to view full report</p>
+          </div>
+        `;
+      }).join('');
+      
+      // Update badge
+      const badge = document.getElementById('reports-badge');
+      if (badge) badge.textContent = reports.length;
+    } catch (err) {
+      console.error('Failed to load reports:', err);
+      reportsList.innerHTML = '<p style="color: var(--error);">Failed to load reports. Please try again.</p>';
+    }
+    return;
+  }
+  
+  // Fallback to old structure
+  try {
+    const history = await API.getHistory();
+    const items = history.items || [];
+    
+    if (!UI.reportsPanel) return;
+    
+    const reportsContainer = UI.reportsPanel.querySelector('.reports-grid') || UI.reportsPanel;
+    
+    if (items.length === 0) {
+      reportsContainer.innerHTML = `
+        <div style="text-align: center; padding: 40px; color: var(--text-muted);">
+          <i class="fa-solid fa-folder-open" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i>
+          <p>No reports found</p>
+        </div>
+      `;
+      return;
+    }
+    
+    const statusColors = {
+      completed: 'var(--success)',
+      running: 'var(--orange-primary)',
+      queued: 'var(--warning)',
+      failed: 'var(--error)'
+    };
+    
+    reportsContainer.innerHTML = items.map((item) => {
+      return `
+        <div class="report-card glass" data-search-id="${item.id}" style="cursor: pointer; padding: 20px; border-radius: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px;">
+            <h3 style="margin: 0; font-size: 16px;">${item.query || 'Untitled'}</h3>
+            <span style="padding: 4px 12px; border-radius: 20px; font-size: 12px; background: ${statusColors[item.status] || 'var(--text-muted)'}20; color: ${statusColors[item.status] || 'var(--text-muted)'};">
+              ${item.status || 'unknown'}
+            </span>
+          </div>
+          <p style="color: var(--text-muted); font-size: 13px; margin: 0;">
+            ${item.timestamp ? new Date(item.timestamp).toLocaleString() : 'Date unknown'}
+          </p>
+        </div>
+      `;
+    }).join('');
+    
+    // Add click handlers
+    reportsContainer.querySelectorAll('.report-card[data-search-id]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const id = card.getAttribute('data-search-id');
+        if (id) loadSearchResult(id);
+      });
+    });
+    
+  } catch (err) {
+    console.error('Failed to load reports:', err);
+    Toast.error('Failed to load reports');
+  }
+}
+
+// ============================================================================
 // NAVIGATION WIRING
 // ============================================================================
 
@@ -777,6 +898,366 @@ function wireToolbar() {
 }
 
 // ============================================================================
+// CYBERSECURITY NEWS
+// ============================================================================
+
+let newsRefreshInterval = null;
+
+async function loadCybersecurityNews() {
+  const newsList = document.getElementById('news-list');
+  const lastUpdate = document.getElementById('news-last-update');
+  if (!newsList) return;
+  
+  try {
+    // For now, use mock data. In production, this would call an API
+    const mockNews = [
+      {
+        title: "Critical Zero-Day Exploit Discovered in Popular Web Framework",
+        date: new Date().toISOString(),
+        source: "Security Research Team",
+        summary: "A newly discovered zero-day vulnerability allows remote code execution in millions of web applications. Immediate patching recommended.",
+        severity: "critical",
+        category: "Vulnerability"
+      },
+      {
+        title: "Ransomware Group Targets Healthcare Sector",
+        date: new Date(Date.now() - 3600000).toISOString(),
+        source: "Threat Intelligence",
+        summary: "A sophisticated ransomware campaign has targeted 15+ healthcare facilities, encrypting patient records and demanding cryptocurrency payments.",
+        severity: "high",
+        category: "Ransomware"
+      },
+      {
+        title: "New Phishing Campaign Uses AI-Generated Content",
+        date: new Date(Date.now() - 7200000).toISOString(),
+        source: "Email Security",
+        summary: "Attackers are leveraging AI to create highly convincing phishing emails that bypass traditional detection systems.",
+        severity: "medium",
+        category: "Phishing"
+      },
+      {
+        title: "Supply Chain Attack Compromises Software Update Mechanism",
+        date: new Date(Date.now() - 10800000).toISOString(),
+        source: "Supply Chain Security",
+        summary: "A malicious actor compromised the update server of a popular software vendor, distributing trojanized updates to thousands of users.",
+        severity: "high",
+        category: "Supply Chain"
+      },
+      {
+        title: "IoT Botnet Expands to 2 Million Devices",
+        date: new Date(Date.now() - 14400000).toISOString(),
+        source: "Network Security",
+        summary: "A massive botnet has infected over 2 million IoT devices worldwide, launching DDoS attacks and data exfiltration operations.",
+        severity: "medium",
+        category: "Botnet"
+      }
+    ];
+    
+    newsList.innerHTML = mockNews.map((news, index) => {
+      const date = new Date(news.date);
+      const severityColors = {
+        critical: 'var(--error)',
+        high: '#f59e0b',
+        medium: 'var(--warning)',
+        low: 'var(--text-secondary)'
+      };
+      
+      return `
+        <div class="news-item" style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 24px; transition: all 0.3s;">
+          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px;">
+            <div style="flex: 1;">
+              <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+                <span style="padding: 4px 12px; background: ${severityColors[news.severity]}20; color: ${severityColors[news.severity]}; border-radius: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase;">
+                  ${news.severity}
+                </span>
+                <span style="color: var(--text-secondary); font-size: 13px;">${news.category}</span>
+              </div>
+              <h3 style="font-size: 18px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary);">${news.title}</h3>
+            </div>
+          </div>
+          <p style="color: var(--text-secondary); line-height: 1.6; margin-bottom: 16px;">${news.summary}</p>
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--text-muted);">
+            <span><i class="fa-solid fa-source"></i> ${news.source}</span>
+            <span><i class="fa-solid fa-clock"></i> ${formatRelativeTime(date)}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+    
+    if (lastUpdate) {
+      lastUpdate.textContent = `Last updated: ${new Date().toLocaleTimeString()}`;
+    }
+  } catch (err) {
+    console.error('Failed to load cybersecurity news:', err);
+    newsList.innerHTML = '<p style="color: var(--text-secondary);">Failed to load news. Please try again later.</p>';
+  }
+}
+
+function formatRelativeTime(date) {
+  const now = new Date();
+  const diff = now - date;
+  const minutes = Math.floor(diff / 60000);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  if (hours < 24) return `${hours}h ago`;
+  return `${days}d ago`;
+}
+
+function startNewsAutoRefresh() {
+  // Clear existing interval
+  if (newsRefreshInterval) {
+    clearInterval(newsRefreshInterval);
+  }
+  
+  // Load immediately
+  loadCybersecurityNews();
+  
+  // Refresh every 2 hours (7200000 ms)
+  newsRefreshInterval = setInterval(() => {
+    loadCybersecurityNews();
+    Toast.info('Cybersecurity news refreshed');
+  }, 7200000);
+}
+
+// ============================================================================
+// ANALYTICS & CHARTS
+// ============================================================================
+
+let chartInstances = {};
+
+async function loadAnalytics() {
+  try {
+    // Load search history for analytics
+    const history = await API.getHistory();
+    
+    // Update stats
+    updateAnalyticsStats(history.items || []);
+    
+    // Create charts
+    createActivityChart(history.items || []);
+    createTypesChart(history.items || []);
+    createPerformanceChart(history.items || []);
+    createThreatsChart(history.items || []);
+  } catch (err) {
+    console.error('Failed to load analytics:', err);
+  }
+}
+
+function updateAnalyticsStats(searches) {
+  const total = searches.length;
+  const completed = searches.filter(s => s.status === 'completed').length;
+  const successRate = total > 0 ? Math.round((completed / total) * 100) : 0;
+  
+  // Calculate average time (mock for now)
+  const avgTime = total > 0 ? Math.round(Math.random() * 30 + 15) : 0;
+  
+  document.getElementById('stat-total-searches').textContent = total;
+  document.getElementById('stat-success-rate').textContent = `${successRate}%`;
+  document.getElementById('stat-avg-time').textContent = `${avgTime}s`;
+  document.getElementById('stat-data-sources').textContent = '12'; // Mock
+}
+
+function createActivityChart(searches) {
+  const canvas = document.getElementById('activity-chart');
+  if (!canvas) return;
+  
+  // Set proper canvas dimensions
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * window.devicePixelRatio;
+  canvas.height = 300 * window.devicePixelRatio;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '300px';
+  
+  const ctx = canvas.getContext('2d');
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date();
+    date.setDate(date.getDate() - (6 - i));
+    return date.toLocaleDateString('en-US', { weekday: 'short' });
+  });
+  
+  const counts = last7Days.map(() => Math.floor(Math.random() * 20 + 5));
+  
+  // Simple bar chart
+  const max = Math.max(...counts, 1);
+  const barWidth = canvas.width / last7Days.length;
+  const barSpacing = barWidth * 0.2;
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  counts.forEach((count, i) => {
+    const height = (count / max) * (canvas.height - 40);
+    const x = i * barWidth + barSpacing;
+    const y = canvas.height - height - 20;
+    
+    // Gradient
+    const gradient = ctx.createLinearGradient(0, y, 0, canvas.height);
+    gradient.addColorStop(0, 'rgba(255, 107, 53, 0.8)');
+    gradient.addColorStop(1, 'rgba(255, 107, 53, 0.2)');
+    
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, y, barWidth - barSpacing * 2, height);
+    
+    // Label
+    ctx.fillStyle = 'var(--text-secondary)';
+    ctx.font = '12px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText(last7Days[i], x + (barWidth - barSpacing * 2) / 2, canvas.height - 5);
+    ctx.fillText(count.toString(), x + (barWidth - barSpacing * 2) / 2, y - 5);
+  });
+}
+
+function createTypesChart(searches) {
+  const canvas = document.getElementById('types-chart');
+  if (!canvas) return;
+  
+  // Set proper canvas dimensions
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * window.devicePixelRatio;
+  canvas.height = 300 * window.devicePixelRatio;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '300px';
+  
+  const ctx = canvas.getContext('2d');
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const types = { 'both': 45, 'dark': 25, 'surface': 30 };
+  const colors = ['#ff6b35', '#ff8c42', '#ffaa00'];
+  
+  let currentAngle = -Math.PI / 2;
+  const total = Object.values(types).reduce((a, b) => a + b, 0);
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  Object.entries(types).forEach(([type, value], i) => {
+    const sliceAngle = (value / total) * 2 * Math.PI;
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    const radius = Math.min(centerX, centerY) - 20;
+    
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY);
+    ctx.arc(centerX, centerY, radius, currentAngle, currentAngle + sliceAngle);
+    ctx.closePath();
+    ctx.fillStyle = colors[i];
+    ctx.fill();
+    
+    // Label
+    const labelAngle = currentAngle + sliceAngle / 2;
+    const labelX = centerX + Math.cos(labelAngle) * (radius * 0.7);
+    const labelY = centerY + Math.sin(labelAngle) * (radius * 0.7);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText(type, labelX, labelY);
+    
+    currentAngle += sliceAngle;
+  });
+}
+
+function createPerformanceChart(searches) {
+  const canvas = document.getElementById('performance-chart');
+  if (!canvas) return;
+  
+  // Set proper canvas dimensions
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * window.devicePixelRatio;
+  canvas.height = 250 * window.devicePixelRatio;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '250px';
+  
+  const ctx = canvas.getContext('2d');
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const data = Array.from({ length: 12 }, () => Math.random() * 30 + 10);
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  const max = Math.max(...data);
+  const pointSpacing = canvas.width / (data.length - 1);
+  
+  ctx.strokeStyle = '#ff6b35';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  
+  data.forEach((value, i) => {
+    const x = i * pointSpacing;
+    const y = canvas.height - (value / max) * (canvas.height - 40) - 20;
+    
+    if (i === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+    
+    // Point
+    ctx.fillStyle = '#ff6b35';
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  
+  ctx.stroke();
+}
+
+function createThreatsChart(searches) {
+  const canvas = document.getElementById('threats-chart');
+  if (!canvas) return;
+  
+  // Set proper canvas dimensions
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * window.devicePixelRatio;
+  canvas.height = 250 * window.devicePixelRatio;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = '250px';
+  
+  const ctx = canvas.getContext('2d');
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const threats = {
+    'Malware': 35,
+    'Phishing': 28,
+    'Ransomware': 20,
+    'DDoS': 12,
+    'Other': 5
+  };
+  const colors = ['#ef4444', '#f59e0b', '#ff6b35', '#8b5cf6', '#64748b'];
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  const max = Math.max(...Object.values(threats));
+  const barHeight = (canvas.height - 60) / Object.keys(threats).length;
+  const barSpacing = 10;
+  
+  Object.entries(threats).forEach(([threat, value], i) => {
+    const barWidth = (value / max) * (canvas.width - 100);
+    const y = i * (barHeight + barSpacing) + 20;
+    
+    ctx.fillStyle = colors[i];
+    ctx.fillRect(20, y, barWidth, barHeight - barSpacing);
+    
+    ctx.fillStyle = 'var(--text-primary)';
+    ctx.font = '12px Inter';
+    ctx.textAlign = 'left';
+    ctx.fillText(threat, 25, y + barHeight / 2 + 4);
+    
+    ctx.textAlign = 'right';
+    ctx.fillText(`${value}%`, canvas.width - 20, y + barHeight / 2 + 4);
+  });
+}
+
+// ============================================================================
+// SEARCHED REPORTS (Helper function)
+// ============================================================================
+
+// Make it globally accessible for onclick handlers
+window.loadReportById = function(id) {
+  // Switch to report view and load the specific report
+  switchView('search');
+  loadSearchResult(id);
+};
+
+// ============================================================================
 // INITIALIZATION
 // ============================================================================
 
@@ -793,6 +1274,12 @@ async function init() {
   wireNav();
   wireSearchControls();
   wireToolbar();
+
+  // Wire up recent searches "View All" button
+  UI.recentViewAll?.addEventListener("click", () => {
+    switchView("reports");
+    loadAllReports();
+  });
   
   // Set current year in footer
   if (UI.toolbarYear) {
@@ -804,6 +1291,43 @@ async function init() {
   
   // Load recent searches
   refreshRecent();
+  
+  // Initialize news auto-refresh
+  startNewsAutoRefresh();
+  
+  // Load analytics when analytics panel is viewed
+  const analyticsNav = document.querySelector('[data-view="analytics"]');
+  if (analyticsNav) {
+    analyticsNav.addEventListener('click', () => {
+      setTimeout(() => loadAnalytics(), 100);
+    });
+  }
+  
+  // Load reports when reports panel is viewed
+  const reportsNav = document.querySelector('[data-view="reports"]');
+  if (reportsNav) {
+    reportsNav.addEventListener('click', () => {
+      setTimeout(() => loadAllReports(), 100);
+    });
+  }
+  
+  // Refresh news button
+  const refreshNewsBtn = document.getElementById('refresh-news-btn');
+  if (refreshNewsBtn) {
+    refreshNewsBtn.addEventListener('click', () => {
+      loadCybersecurityNews();
+      Toast.success('News refreshed');
+    });
+  }
+  
+  // Refresh reports button
+  const refreshReportsBtn = document.getElementById('refresh-reports-btn');
+  if (refreshReportsBtn) {
+    refreshReportsBtn.addEventListener('click', () => {
+      loadAllReports();
+      Toast.success('Reports refreshed');
+    });
+  }
   
   // Initialize provider mode from localStorage or backend
   const storedMode = localStorage.getItem("donna_provider_mode");
@@ -830,17 +1354,18 @@ async function init() {
     console.warn("⚠️ Could not fetch provider mode from backend:", err);
   }
   
-  // Check if Socket.IO is available
-  setTimeout(() => {
-    if (window.io) {
-      console.log("✅ Socket.IO library loaded");
-      setConnectionStatus("Ready", "var(--success)");
-    } else {
-      console.warn("⚠️ Socket.IO library not loaded - real-time updates disabled");
-      setConnectionStatus("Limited Mode", "var(--warning)");
-      Toast.warning("Real-time updates unavailable", 4000);
-    }
-  }, 1000);
+// Check if Socket.IO is available
+setTimeout(() => {
+  if (window.io) {
+    console.log("✅ Socket.IO library loaded");
+    console.log("🔌 Socket.IO version:", window.io.version || 'unknown');
+    setConnectionStatus("Ready", "var(--success)");
+  } else {
+    console.error("❌ Socket.IO library not loaded - real-time updates disabled");
+    setConnectionStatus("Limited Mode", "var(--warning)");
+    Toast.warning("Real-time updates unavailable", 4000);
+  }
+}, 1000);
   
   console.log("✅ DONNA AI initialized successfully");
 }

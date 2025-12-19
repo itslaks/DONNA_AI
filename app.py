@@ -12,9 +12,8 @@ Responsibilities:
 
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import Any, Dict, List, Optional
-from flask_cors import CORS
 
 from flask import (
     Flask,
@@ -24,6 +23,8 @@ from flask import (
     request,
     session,
 )
+
+from flask_cors import CORS
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from redis import Redis
 from rq import Queue
@@ -44,23 +45,15 @@ except ImportError:
         SESSION_COOKIE_SAMESITE = "Lax"
 
 
-socketio: SocketIO = SocketIO(
-    async_mode="threading",
-    cors_allowed_origins="*",
-)
+# Initialize Socket.IO with CORS
+socketio = SocketIO()
 
 redis_conn: Optional[Redis] = None
 task_queue: Optional[Queue] = None
 
-
 def create_app(config_class: type = Config) -> Flask:
     """
     Application factory for DONNA AI.
-
-    - Loads configuration
-    - Initializes Socket.IO and task queue
-    - Registers blueprints and routes
-    - Sets up request/session hooks
     """
     app = Flask(
         __name__,
@@ -81,7 +74,6 @@ def create_app(config_class: type = Config) -> Flask:
 
 
 def _configure_logging(app: Flask) -> None:
-    """Configure structured, level-based logging."""
     log_level = logging.DEBUG if app.config.get("DEBUG") else logging.INFO
     logging.basicConfig(
         level=log_level,
@@ -92,61 +84,81 @@ def _configure_logging(app: Flask) -> None:
 
 
 def _configure_redis_and_queue(app: Flask) -> None:
-    """Initialize Redis connection and RQ background task queue."""
     global redis_conn, task_queue
 
     redis_url = app.config.get("REDIS_URL")
     queue_name = app.config.get("RQ_QUEUE_NAME", "donna_searches")
 
-    redis_conn = Redis.from_url(redis_url)
-    task_queue = Queue(name=queue_name, connection=redis_conn)
+    try:
+        redis_conn = Redis.from_url(redis_url, socket_connect_timeout=5)
+        redis_conn.ping()
+        task_queue = Queue(name=queue_name, connection=redis_conn)
 
-    app.extensions["redis"] = redis_conn
-    app.extensions["task_queue"] = task_queue
+        app.extensions["redis"] = redis_conn
+        app.extensions["task_queue"] = task_queue
+        app.redis_client = redis_conn
 
-    app.logger.info("Connected to Redis at %s, using RQ queue '%s'", redis_url, queue_name)
+        app.logger.info("✅ Connected to Redis at %s, using RQ queue '%s'", redis_url, queue_name)
+    except Exception as e:
+        app.logger.error(f"❌ Redis connection failed: {e}")
+        redis_conn = None
+        task_queue = None
+        app.extensions["redis"] = None
+        app.extensions["task_queue"] = None
+        app.redis_client = None
+        app.logger.warning("⚠️ Running without Redis - background tasks disabled")
 
 
 def _configure_socketio(app: Flask) -> None:
-    """
-    Initialize Socket.IO for realtime communication.
-
-    Uses optional Redis message queue for multi-process deployments.
-    """
     message_queue = app.config.get("SOCKETIO_MESSAGE_QUEUE")
+    socketio.init_app(
+        app,
+        message_queue=message_queue,
+        cors_allowed_origins=["http://localhost:5000", "http://127.0.0.1:5000"],
+        async_mode="threading",
+        logger=True,
+        engineio_logger=True,
+        ping_timeout=60,
+        ping_interval=25,
+    )
+
     if message_queue:
-        socketio.init_app(app, message_queue=message_queue)
-        app.logger.info("Socket.IO initialized with message queue %s", message_queue)
+        app.logger.info("✅ Socket.IO initialized with message queue %s", message_queue)
     else:
-        socketio.init_app(app)
-        app.logger.info("Socket.IO initialized without external message queue")
+        app.logger.info("✅ Socket.IO initialized without external message queue")
 
 
 def _register_blueprints(app: Flask) -> None:
-    """
-    Register all blueprints.
-
-    - `api_bp` will serve the REST API under `/api`
-    - The root view renders the main OSINT console UI
-    """
     try:
-        from api.routes import api_bp  # type: ignore
+        from routes import api_bp
     except ImportError:
         api_bp = None
-        app.logger.warning("api.routes.api_bp not found yet; API routes will be unavailable")
+        app.logger.warning("routes.api_bp not found yet; API routes will be unavailable")
 
     if api_bp is not None:
         app.register_blueprint(api_bp, url_prefix="/api")
 
     @app.route("/")
     def index() -> str:
-        """Render the main OSINT research console UI."""
         return render_template("index.html")
+
+    @app.route("/js/<path:filename>")
+    def serve_js(filename):
+        from flask import send_from_directory
+        return send_from_directory("static/js", filename)
+
+    @app.route("/css/<path:filename>")
+    def serve_css(filename):
+        from flask import send_from_directory
+        return send_from_directory("static/css", filename)
+
+    @app.route("/images/<path:filename>")
+    def serve_images(filename):
+        from flask import send_from_directory
+        return send_from_directory("static/images", filename)
 
 
 def _register_request_hooks(app: Flask) -> None:
-    """Set up session, search history, and request-level helpers."""
-
     @app.before_request
     def ensure_session_and_context() -> None:
         session.permanent = True
@@ -154,7 +166,7 @@ def _register_request_hooks(app: Flask) -> None:
         if "search_history" not in session:
             session["search_history"] = []
 
-        g.request_start = datetime.utcnow()
+        g.request_start = datetime.now(UTC)
         g.request_id = _build_request_id()
         g.client_ip = request.headers.get("X-Forwarded-For", request.remote_addr)
 
@@ -183,7 +195,7 @@ def _register_request_hooks(app: Flask) -> None:
 
         start: Optional[datetime] = getattr(g, "request_start", None)
         if start is not None:
-            duration_ms = (datetime.utcnow() - start).total_seconds() * 1000
+            duration_ms = (datetime.now(UTC) - start).total_seconds() * 1000
             app.logger.debug(
                 "Completed %s %s in %.2fms [request_id=%s]",
                 request.method,
@@ -195,8 +207,6 @@ def _register_request_hooks(app: Flask) -> None:
 
 
 def _register_error_handlers(app: Flask) -> None:
-    """JSON-friendly error responses for API; friendly page for UI."""
-
     @app.errorhandler(404)
     def not_found(error):
         if request.path.startswith("/api/"):
@@ -212,73 +222,49 @@ def _register_error_handlers(app: Flask) -> None:
 
 
 def _register_cli(app: Flask) -> None:
-    """Custom CLI commands for diagnostics and background queue management."""
-
     @app.cli.command("list-search-history")
     def list_search_history() -> None:
         app.logger.info("Search history is session-based; persistent models will be in models.py")
 
 
-def record_search_in_session(
-    query: str,
-    scope: str,
-    search_id: str,
-    status: str = "queued",
-) -> None:
-    """Append a single search record into the user's session-scoped history."""
+def record_search_in_session(query: str, scope: str, search_id: str, status: str = "queued") -> None:
     history: List[Dict[str, Any]] = session.get("search_history", [])
     history_entry = {
         "id": search_id,
         "query": query,
         "scope": scope,
         "status": status,
-        "created_at": datetime.utcnow().isoformat() + "Z",
+        "created_at": datetime.now(UTC).isoformat() + "Z",
     }
     history.insert(0, history_entry)
     session["search_history"] = history[:50]
 
 
 def update_search_status_in_session(search_id: str, status: str) -> None:
-    """Update status of a search record in session history."""
     history: List[Dict[str, Any]] = session.get("search_history", [])
-    changed = False
     for item in history:
         if item.get("id") == search_id:
             item["status"] = status
-            changed = True
+            session["search_history"] = history
             break
-    if changed:
-        session["search_history"] = history
 
 
 def _build_request_id() -> str:
-    """Generate a lightweight request ID."""
-    return f"req-{int(datetime.utcnow().timestamp() * 1000)}"
+    return f"req-{int(datetime.now(UTC).timestamp() * 1000)}"
 
 
 @socketio.on("connect")
 def handle_connect():
-    """Client established a WebSocket connection."""
     emit("connection_ack", {"message": "Connected to DONNA AI realtime channel"})
 
 
 @socketio.on("disconnect")
 def handle_disconnect():
-    """Handle WebSocket disconnects."""
-    # Socket.IO handles room cleanup automatically
     pass
 
 
 @socketio.on("join_search_room")
 def handle_join_search_room(data):
-    """
-    Subscribe client to realtime updates for a specific search.
-
-    Payload:
-    {
-        "search_id": "abc123"
-    }
-    """
     search_id = (data or {}).get("search_id")
     if not search_id:
         emit("error", {"message": "search_id is required to join a search room"})
@@ -291,7 +277,6 @@ def handle_join_search_room(data):
 
 @socketio.on("leave_search_room")
 def handle_leave_search_room(data):
-    """Unsubscribe client from a search room."""
     search_id = (data or {}).get("search_id")
     if not search_id:
         return
@@ -301,34 +286,22 @@ def handle_leave_search_room(data):
     emit("left_search_room", {"room": room, "search_id": search_id})
 
 
-def emit_search_progress(
-    search_id: str,
-    payload: Dict[str, Any],
-    event: str = "search_progress",
-) -> None:
-    """
-    Helper for background jobs to emit progress updates.
-
-    Intended for use by `search_orchestrator` and RQ workers.
-    """
+def emit_search_progress(search_id: str, payload: Dict[str, Any], event: str = "search_progress") -> None:
     room = _search_room_name(search_id)
     socketio.emit(event, payload, room=room)
 
 
 def _search_room_name(search_id: str) -> str:
-    """Consistent naming convention for search-specific Socket.IO rooms."""
     return f"search::{search_id}"
 
 
 def register_diagnostics_routes(app: Flask) -> None:
-    """Optional diagnostics endpoints under `/diag`."""
-
     @app.route("/diag/health")
     def health() -> Any:
         return jsonify(
             {
                 "status": "ok",
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": datetime.now(UTC).isoformat() + "Z",
                 "redis": bool(redis_conn and redis_conn.ping()),
                 "queue": bool(task_queue),
             }
@@ -337,6 +310,30 @@ def register_diagnostics_routes(app: Flask) -> None:
 
 if __name__ == "__main__":
     app = create_app(Config)
-    CORS(app)
+
+    CORS(
+        app,
+        resources={
+            r"/api/*": {
+                "origins": ["http://localhost:5000", "http://127.0.0.1:5000"],
+                "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+                "allow_headers": ["Content-Type"],
+                "supports_credentials": True,
+            },
+            r"/socket.io/*": {
+                "origins": ["http://localhost:5000", "http://127.0.0.1:5000"],
+                "supports_credentials": True,
+            },
+        },
+    )
+
     register_diagnostics_routes(app)
-    socketio.run(app, host="0.0.0.0", port=5000, debug=True)
+
+    port = int(os.environ.get("PORT", 5000))
+    socketio.run(
+        app,
+        host="0.0.0.0",
+        port=port,
+        debug=app.config.get("DEBUG", False),
+        use_reloader=app.config.get("DEBUG", False),
+    )
