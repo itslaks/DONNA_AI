@@ -873,12 +873,33 @@
         .status-panel-modern::before {
             content: '';
             position: absolute;
+            top: -2px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--orange-primary), transparent);
+            animation: scanline-top 3s linear infinite;
+        }
+        
+        @keyframes scanline-top {
+            0%, 100% {
+                opacity: 0;
+            }
+            50% {
+                opacity: 1;
+            }
+        }
+        
+        .status-panel-modern::after {
+            content: '';
+            position: absolute;
             top: 0;
             left: -100%;
             width: 100%;
             height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255, 107, 53, 0.1), transparent);
-            animation: scanline-horizontal 3s linear infinite;
+            background: linear-gradient(90deg, transparent, rgba(255, 107, 53, 0.08), transparent);
+            animation: scanline-horizontal 4s linear infinite;
+            pointer-events: none;
         }
         
         .status-header {
@@ -923,6 +944,7 @@
             height: 200px;
             transform-style: preserve-3d;
             perspective: 1000px;
+            margin: 0 auto 20px auto;
         }
         
         .orb-ring {
@@ -935,25 +957,39 @@
         }
         
         .orb-ring-outer {
-            width: 180px;
-            height: 180px;
+            width: 220px;
+            height: 220px;
             animation: rotate-3d-y 8s linear infinite;
+            filter: drop-shadow(0 0 20px rgba(255, 107, 53, 0.5));
         }
         
         .orb-ring-middle {
-            width: 120px;
-            height: 120px;
-            animation: rotate-3d-x 6s linear infinite reverse;
+            width: 160px;
+            height: 160px;
+            animation: rotate-3d-x 5s linear infinite reverse;
+            filter: drop-shadow(0 0 15px rgba(255, 107, 53, 0.4));
         }
         
         .ring-segment {
             position: absolute;
             width: 100%;
             height: 100%;
-            border: 2px solid var(--orange-primary);
+            border: 3px solid rgba(255, 107, 53, 0.6);
             border-radius: 50%;
-            opacity: 0.6;
+            opacity: 0.8;
             clip-path: polygon(50% 0%, 100% 0%, 100% 50%, 50% 50%);
+            animation: ring-pulse 3s ease-in-out infinite;
+        }
+        
+        @keyframes ring-pulse {
+            0%, 100% {
+                opacity: 0.8;
+                border-color: rgba(255, 107, 53, 0.6);
+            }
+            50% {
+                opacity: 1;
+                border-color: rgba(255, 140, 66, 0.9);
+            }
         }
         
         .orb-ring-outer .ring-segment:nth-child(1) { transform: rotate(0deg); }
@@ -973,15 +1009,41 @@
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            width: 60px;
-            height: 60px;
+            width: 100px;
+            height: 100px;
             border-radius: 50%;
-            background: radial-gradient(circle, var(--orange-primary), var(--orange-bright));
+            background: radial-gradient(circle at 35% 35%, 
+                #ffaa00 0%, 
+                var(--orange-bright) 30%, 
+                var(--orange-primary) 60%, 
+                #ff6b35 100%);
             box-shadow: 
-                0 0 30px rgba(255, 107, 53, 0.8),
-                0 0 60px rgba(255, 107, 53, 0.5),
-                inset 0 0 20px rgba(255, 170, 0, 0.3);
-            animation: core-pulse 2s ease-in-out infinite;
+                0 0 50px rgba(255, 107, 53, 1),
+                0 0 100px rgba(255, 107, 53, 0.7),
+                0 0 150px rgba(255, 107, 53, 0.4),
+                inset 0 0 40px rgba(255, 170, 0, 0.5),
+                inset 0 0 20px rgba(255, 255, 255, 0.2);
+            animation: core-pulse 3s ease-in-out infinite;
+            z-index: 5;
+        }
+        
+        @keyframes core-pulse {
+            0%, 100% {
+                transform: translate(-50%, -50%) scale(1);
+                box-shadow: 
+                    0 0 50px rgba(255, 107, 53, 1),
+                    0 0 100px rgba(255, 107, 53, 0.7),
+                    0 0 150px rgba(255, 107, 53, 0.4),
+                    inset 0 0 40px rgba(255, 170, 0, 0.5);
+            }
+            50% {
+                transform: translate(-50%, -50%) scale(1.08);
+                box-shadow: 
+                    0 0 70px rgba(255, 107, 53, 1),
+                    0 0 140px rgba(255, 107, 53, 0.8),
+                    0 0 200px rgba(255, 107, 53, 0.5),
+                    inset 0 0 50px rgba(255, 170, 0, 0.7);
+            }
         }
         
         .core-pulse {
@@ -992,9 +1054,19 @@
             width: 100%;
             height: 100%;
             border-radius: 50%;
-            background: var(--orange-primary);
-            opacity: 0.5;
-            animation: pulse-expand 2s ease-out infinite;
+            background: rgba(255, 107, 53, 0.4);
+            animation: pulse-expand 2.5s ease-out infinite;
+        }
+        
+        @keyframes pulse-expand {
+            0% {
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 0.6;
+            }
+            100% {
+                transform: translate(-50%, -50%) scale(2.5);
+                opacity: 0;
+            }
         }
         
         .core-glow {
@@ -1002,11 +1074,20 @@
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            width: 120%;
-            height: 120%;
+            width: 150%;
+            height: 150%;
             border-radius: 50%;
-            background: radial-gradient(circle, transparent 30%, rgba(255, 107, 53, 0.3) 100%);
-            animation: glow-rotate 4s linear infinite;
+            background: radial-gradient(circle, 
+                rgba(255, 107, 53, 0.4) 0%, 
+                rgba(255, 107, 53, 0.2) 40%, 
+                transparent 70%);
+            animation: glow-rotate 8s linear infinite;
+            filter: blur(20px);
+        }
+        
+        @keyframes glow-rotate {
+            from { transform: translate(-50%, -50%) rotate(0deg); }
+            to { transform: translate(-50%, -50%) rotate(360deg); }
         }
         
         
@@ -1076,15 +1157,16 @@
             animation-delay: 2.5s;
         }
         
-        /* Status Message */
+        /* STATUS MESSAGE IMPROVEMENTS */
         .status-message-container {
             position: relative;
-            margin: 24px 0;
-            padding: 16px;
-            background: rgba(255, 107, 53, 0.05);
+            margin: 40px 0 32px 0;
+            padding: 20px 28px;
+            background: rgba(255, 107, 53, 0.04);
             border: 1px solid rgba(255, 107, 53, 0.2);
-            border-radius: 12px;
+            border-radius: 14px;
             overflow: hidden;
+            backdrop-filter: blur(10px);
         }
         
         .status-message {
@@ -1095,6 +1177,7 @@
             position: relative;
             z-index: 2;
             animation: hologram 3s ease-in-out infinite;
+            letter-spacing: 0.5px;
         }
         
         .data-stream {
@@ -1107,40 +1190,68 @@
                 0deg,
                 transparent,
                 transparent 2px,
-                rgba(255, 107, 53, 0.03) 2px,
-                rgba(255, 107, 53, 0.03) 4px
+                rgba(255, 107, 53, 0.02) 2px,
+                rgba(255, 107, 53, 0.02) 4px
             );
-            animation: data-stream 2s linear infinite;
+            animation: data-stream 1.5s linear infinite;
             pointer-events: none;
         }
         
-        /* Modern Progress Bar */
+        @keyframes data-stream {
+            0% {
+                transform: translateY(0);
+            }
+            100% {
+                transform: translateY(4px);
+            }
+        }
+        
+        /* PROGRESS BAR ENHANCEMENTS */
         .progress-container-modern {
-            margin: 24px 0;
+            margin: 32px 0 36px 0;
             position: relative;
         }
         
         .progress-track {
             position: relative;
-            height: 12px;
-            background: rgba(255, 107, 53, 0.1);
+            height: 8px;
+            background: rgba(255, 107, 53, 0.08);
             border-radius: 10px;
             overflow: hidden;
-            border: 1px solid rgba(255, 107, 53, 0.2);
+            border: 1px solid rgba(255, 107, 53, 0.15);
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
         }
         
         .progress-fill-modern {
             height: 100%;
             width: 0%;
-            background: linear-gradient(90deg, var(--orange-primary), var(--orange-bright), var(--orange-primary));
+            background: linear-gradient(90deg, 
+                var(--orange-primary) 0%, 
+                var(--orange-bright) 50%, 
+                var(--orange-primary) 100%);
             background-size: 200% 100%;
             border-radius: 10px;
-            transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
             animation: progress-shimmer 2s linear infinite;
             box-shadow: 
-                0 0 20px rgba(255, 107, 53, 0.6),
-                inset 0 0 10px rgba(255, 170, 0, 0.3);
+                0 0 25px rgba(255, 107, 53, 0.7),
+                0 0 50px rgba(255, 107, 53, 0.4),
+                inset 0 0 15px rgba(255, 170, 0, 0.4);
             position: relative;
+        }
+        
+        .progress-fill-modern::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 100%;
+            background: linear-gradient(90deg, 
+                transparent, 
+                rgba(255, 255, 255, 0.3), 
+                transparent);
+            animation: shimmer-slide 2s infinite;
         }
         
         .progress-shimmer {
@@ -1157,15 +1268,16 @@
         .steps-container-3d {
             display: flex;
             flex-direction: column;
-            gap: 12px;
-            margin-top: 32px;
+            gap: 10px;
+            margin-top: 36px;
+            padding: 0;
         }
         
         .step-card {
             display: flex;
             align-items: center;
             gap: 16px;
-            padding: 16px;
+            padding: 18px 24px;
             background: rgba(255, 107, 53, 0.05);
             border: 1px solid rgba(255, 107, 53, 0.1);
             border-radius: 12px;
@@ -1210,17 +1322,18 @@
         
         .step-icon {
             position: relative;
-            width: 48px;
-            height: 48px;
+            width: 52px;
+            height: 52px;
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(255, 107, 53, 0.1);
-            border: 2px solid rgba(255, 107, 53, 0.3);
-            border-radius: 12px;
-            font-size: 20px;
+            background: rgba(255, 107, 53, 0.08);
+            border: 2px solid rgba(255, 107, 53, 0.25);
+            border-radius: 14px;
+            font-size: 22px;
             color: var(--orange-primary);
             flex-shrink: 0;
+            transition: all 0.4s ease;
         }
         
         .step-card.active .step-icon {
@@ -1336,7 +1449,177 @@
             from { transform: translate(-50%, -50%) rotate(0deg); }
             to { transform: translate(-50%, -50%) rotate(360deg); }
         }
+
+/* STATUS HEADER IMPROVEMENTS */
+.status-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 32px;
+            position: relative;
+            z-index: 1;
+            padding-bottom: 20px;
+            border-bottom: 1px solid rgba(255, 107, 53, 0.15);
+        }
         
+        .status-title-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .status-icon-pulse {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--orange-primary);
+            box-shadow: 0 0 20px var(--orange-primary);
+            animation: statusPulse 2s ease-in-out infinite;
+        }
+        
+        .status-title {
+            font-size: 22px;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--orange-primary), var(--orange-bright));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        
+        .status-controls {
+            display: flex;
+            gap: 8px;
+        }
+        
+        /* ENHANCED LOADING SCREEN LAYOUT */
+        .status-panel-modern {
+            margin-top: 40px;
+            padding: 60px 40px 40px 40px;
+            background: rgba(10, 14, 23, 0.85);
+            border: 1px solid rgba(255, 107, 53, 0.15);
+            border-radius: 24px;
+            position: relative;
+            overflow: hidden;
+            backdrop-filter: blur(30px);
+            box-shadow: 
+                0 20px 60px rgba(0, 0, 0, 0.6),
+                0 0 100px rgba(255, 107, 53, 0.05),
+                inset 0 1px 0 rgba(255, 107, 53, 0.1);
+        }
+        
+        .status-panel-modern::before {
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--orange-primary), transparent);
+            animation: scanline-top 3s linear infinite;
+        }
+        
+        @keyframes scanline-top {
+            0%, 100% {
+                opacity: 0;
+            }
+            50% {
+                opacity: 1;
+            }
+        }
+        
+        .status-panel-modern::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 107, 53, 0.05), transparent);
+            animation: scanline-horizontal 6s linear infinite;
+            pointer-events: none;
+        }
+        
+        .holographic-loader {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: 300px;
+            margin: 0 auto 40px auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .orb-container {
+            position: relative;
+            width: 220px;
+            height: 220px;
+            transform-style: preserve-3d;
+            perspective: 1200px;
+            animation: orb-float 6s ease-in-out infinite;
+        }
+        
+        @keyframes orb-float {
+            0%, 100% {
+                transform: translateY(0) scale(1);
+            }
+            50% {
+                transform: translateY(-15px) scale(1.02);
+            }
+        }
+        
+        /* STATUS MESSAGE IMPROVEMENTS */
+        .status-message-container {
+            position: relative;
+            margin: 32px 0 28px 0;
+            padding: 18px 24px;
+            background: rgba(255, 107, 53, 0.05);
+            border: 1px solid rgba(255, 107, 53, 0.2);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        
+        .status-message {
+            color: var(--text-primary);
+            font-size: 15px;
+            font-weight: 500;
+            text-align: center;
+            position: relative;
+            z-index: 2;
+            animation: hologram 3s ease-in-out infinite;
+        }
+        
+        /* PROGRESS BAR ENHANCEMENTS */
+        .progress-container-modern {
+            margin: 28px 0 32px 0;
+            position: relative;
+        }
+        
+        .progress-track {
+            position: relative;
+            height: 10px;
+            background: rgba(255, 107, 53, 0.1);
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 107, 53, 0.2);
+        }
+        
+        .progress-fill-modern {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--orange-primary), var(--orange-bright), var(--orange-primary));
+            background-size: 200% 100%;
+            border-radius: 10px;
+            transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            animation: progress-shimmer 2s linear infinite;
+            box-shadow: 
+                0 0 20px rgba(255, 107, 53, 0.6),
+                inset 0 0 10px rgba(255, 170, 0, 0.3);
+            position: relative;
+        }
+
         @keyframes particle-orbit {
             0% {
                 transform: rotate(0deg) translateX(100px) rotate(0deg);
@@ -1662,7 +1945,10 @@
                 <!-- Status Panel (hidden by default) -->
                 <div id="status-panel" class="hidden status-panel-modern">
                     <div class="status-header">
-                        <h3 class="status-title">Intelligence Gathering</h3>
+                        <div class="status-title-wrapper">
+                            <div class="status-icon-pulse"></div>
+                            <h3 class="status-title">Intelligence Gathering</h3>
+                        </div>
                         <div class="status-controls">
                             <button id="status-pause" class="icon-btn" title="Pause">
                                 <i class="fa-solid fa-pause"></i>
@@ -1673,42 +1959,41 @@
                         </div>
                     </div>
                     
-                    <!-- Holographic Loading Orb -->
-                    <div class="holographic-loader">
-                        <div class="orb-container">
-                            <!-- Outer rotating ring -->
-                            <div class="orb-ring orb-ring-outer">
-                                <div class="ring-segment"></div>
-                                <div class="ring-segment"></div>
-                                <div class="ring-segment"></div>
-                                <div class="ring-segment"></div>
-                                <div class="ring-segment"></div>
-                                <div class="ring-segment"></div>
-                            </div>
-                            <!-- Middle ring -->
-                            <div class="orb-ring orb-ring-middle">
-                                <div class="ring-segment"></div>
-                                <div class="ring-segment"></div>
-                                <div class="ring-segment"></div>
-                                <div class="ring-segment"></div>
-                            </div>
-                            <!-- Inner core -->
-                            <div class="orb-core">
-                                <div class="core-pulse"></div>
-                                <div class="core-glow"></div>
-                            </div>
-                            <!-- Floating particles -->
-                            <div class="particle particle-1"></div>
-                            <div class="particle particle-2"></div>
-                            <div class="particle particle-3"></div>
-                            <div class="particle particle-4"></div>
-                            <div class="particle particle-5"></div>
-                            <div class="particle particle-6"></div>
+                   <!-- Holographic Loading Orb -->
+                   <div class="holographic-loader">
+                    <div class="orb-container">
+                        <!-- Outer rotating ring -->
+                        <div class="orb-ring orb-ring-outer">
+                            <div class="ring-segment"></div>
+                            <div class="ring-segment"></div>
+                            <div class="ring-segment"></div>
+                            <div class="ring-segment"></div>
+                            <div class="ring-segment"></div>
+                            <div class="ring-segment"></div>
                         </div>
-                        <div class="loader-percentage" id="status-progress-label">0%</div>
+                        <!-- Middle ring -->
+                        <div class="orb-ring orb-ring-middle">
+                            <div class="ring-segment"></div>
+                            <div class="ring-segment"></div>
+                            <div class="ring-segment"></div>
+                            <div class="ring-segment"></div>
+                        </div>
+                        <!-- Inner core -->
+                        <div class="orb-core">
+                            <div class="core-pulse"></div>
+                            <div class="core-glow"></div>
+                        </div>
+                        <!-- Floating particles -->
+                        <div class="particle particle-1"></div>
+                        <div class="particle particle-2"></div>
+                        <div class="particle particle-3"></div>
+                        <div class="particle particle-4"></div>
+                        <div class="particle particle-5"></div>
+                        <div class="particle particle-6"></div>
                     </div>
-                    
-                    <!-- Status message with glitch effect -->
+                </div>
+                
+                <!-- Status message with glitch effect -->
                     <div class="status-message-container">
                         <div id="status-subtitle" class="status-message">Initializing intelligence systems...</div>
                         <div class="data-stream"></div>
@@ -1961,22 +2246,16 @@
     </div>
 
     <!-- Backend-connected application script -->
-    <!-- Socket.IO client with CDN fallback -->
-    <script>
-        // Try to load Socket.IO from server first, fallback to CDN
-        (function() {
-            const script = document.createElement('script');
-            script.src = '/socket.io/socket.io.js';
-            script.onerror = function() {
-                // Fallback to CDN if server version fails
-                const cdnScript = document.createElement('script');
-                cdnScript.src = 'https://cdn.socket.io/4.5.4/socket.io.min.js';
-                document.head.appendChild(cdnScript);
-            };
-            document.head.appendChild(script);
-        })();
-    </script>
+    <!-- Socket.IO client - Use CDN for reliability -->
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script>
+        // Verify Socket.IO loaded
+        if (typeof io === 'undefined') {
+            console.error('❌ Socket.IO failed to load! Real-time updates will not work.');
+        } else {
+            console.log('✅ Socket.IO loaded successfully');
+        }
+    </script>
     <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

@@ -309,7 +309,7 @@ function setConnectionStatus(label, color) {
 // SEARCH STATUS MANAGEMENT
 // ============================================================================
 
-function setSearchStatus(phase, message, progress) {
+function setSearchStatus(phase, message, progress, additionalData = {}) {
   if (!UI.statusPanel) return;
   
   UI.statusPanel.classList.remove("hidden");
@@ -318,31 +318,33 @@ function setSearchStatus(phase, message, progress) {
   // Ensure progress is between 0 and 100
   const clampedProgress = Math.max(0, Math.min(progress || 0, 100));
   
-  // Update progress bar
+  // Update progress bar with smooth animation
   UI.statusProgressFill.style.width = `${clampedProgress}%`;
-  UI.statusProgressLabel.textContent = `${Math.round(clampedProgress)}%`;
+  UI.statusProgressFill.style.transition = "width 0.3s ease-in-out";
   
-
   // Update step indicators with new structure
   const phaseMap = {
     tor: "tor",
     searching: "searching",
     scraping: "scraping",
     processing: "processing",
+    ai_analysis: "processing",  // Map ai_analysis to processing step
     completed: "completed",
+    failed: "failed"
   };
 
   const currentStep = phaseMap[phase] || phase;
   const stepOrder = ["tor", "searching", "scraping", "processing", "completed"];
   const currentIndex = stepOrder.indexOf(currentStep);
   
+  // Update step cards
   UI.statusSteps.querySelectorAll(".step-card").forEach((card) => {
     const stepPhase = card.getAttribute("data-phase");
     const stateSpan = card.querySelector(".step-state");
     if (!stateSpan || !stepPhase) return;
     
     // Remove all state classes
-    card.classList.remove("active", "completed");
+    card.classList.remove("active", "completed", "failed");
     
     if (stepPhase === currentStep) {
       stateSpan.textContent = "Active";
@@ -353,11 +355,25 @@ function setSearchStatus(phase, message, progress) {
       if (stepIndex < currentIndex && currentIndex >= 0) {
         stateSpan.textContent = "✓ Complete";
         card.classList.add("completed");
+      } else if (currentStep === "failed") {
+        stateSpan.textContent = "Failed";
+        card.classList.add("failed");
       } else {
         stateSpan.textContent = "Pending";
       }
     }
   });
+  
+  // Log additional data if available
+  if (additionalData.results_count !== undefined) {
+    console.log(`📊 Results found: ${additionalData.results_count}`);
+  }
+  if (additionalData.scraped_count !== undefined) {
+    console.log(`📊 Sources scraped: ${additionalData.scraped_count}/${additionalData.total_sources || '?'}`);
+  }
+  if (additionalData.entities_count !== undefined) {
+    console.log(`📊 Entities extracted: ${additionalData.entities_count}`);
+  }
 }
 
 function clearSearchStatus() {
@@ -449,10 +465,28 @@ async function handleSearchSubmit(e) {
     console.log("✅ Search queued:", res);
     Toast.success("Search queued successfully");
     
-    // Auto-scroll to status panel
+    // Smooth reveal and scroll to status panel with animation
     setTimeout(() => {
       if (UI.statusPanel) {
-        UI.statusPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // Add reveal animation
+        UI.statusPanel.style.opacity = '0';
+        UI.statusPanel.style.transform = 'translateY(30px)';
+        
+        requestAnimationFrame(() => {
+          UI.statusPanel.style.transition = 'opacity 0.6s ease-out, transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)';
+          UI.statusPanel.style.opacity = '1';
+          UI.statusPanel.style.transform = 'translateY(0)';
+        });
+        
+        // Smooth scroll with offset
+        const yOffset = -80;
+        const element = UI.statusPanel;
+        const y = element.getBoundingClientRect().top + window.pageYOffset + yOffset;
+        
+        window.scrollTo({
+          top: y,
+          behavior: 'smooth'
+        });
       }
     }, 300);
 
@@ -488,11 +522,29 @@ async function handleSearchSubmit(e) {
       },
       onProgress(event) {
         console.log("📊 Progress event:", event);
-        const { phase, progress, message } = event;
-        setSearchStatus(phase, message, progress || 0);
+        const { phase, progress, message, status, results_count, scraped_count, total_sources, entities_count } = event;
         
-        if (phase === "completed") {
-          loadSearchResult(state.activeSearchId);
+        // Update UI with all available data
+        setSearchStatus(phase, message, progress || 0, {
+          results_count,
+          scraped_count,
+          total_sources,
+          entities_count,
+          status
+        });
+        
+        // Handle completion
+        if (phase === "completed" || status === "completed") {
+          // Small delay to ensure final progress is shown
+          setTimeout(() => {
+            loadSearchResult(state.activeSearchId);
+          }, 500);
+        }
+        
+        // Handle failures
+        if (phase === "failed" || status === "failed") {
+          Toast.error(message || "Search failed");
+          clearSearchStatus();
         }
       },
     });
@@ -578,13 +630,43 @@ async function loadSearchResult(searchId) {
     const status = await API.getSearchStatus(searchId);
     
     if (!status.result) {
-      Toast.error("Search completed but no results available");
-      clearSearchStatus();
-      return;
+      // Check if search is still running
+      if (status.status === 'running' || status.status === 'queued') {
+        console.log("Search still in progress, will wait for completion");
+        return;
+      }
+      // If completed but no result, show a message but still try to render
+      console.warn("Search completed but result structure not found, attempting to render anyway");
     }
     
-    state.latestResult = status.result;
-    renderReportView(status.result);
+    // Always try to render, even if result structure is minimal
+    if (status.result) {
+      state.latestResult = status.result;
+      renderReportView(status.result);
+    } else {
+      // Create a minimal result structure for display
+      const minimalResult = {
+        query: status.query || 'Unknown',
+        mode: status.mode || 'both',
+        search_id: searchId,
+        statistics: { results_total: 0, scraped_sources_total: 0 },
+        entities: { emails: [], domains: [], ips: [], hashes: [] },
+        report: {
+          executive_summary: `Search for "${status.query || 'Unknown'}" completed but no results were found. This may indicate that the search term is not present in indexed sources, or the search engines may have rate-limited the request.`,
+          dark_web_findings: [],
+          surface_web_findings: [{
+            title: "No Results Found",
+            summary: "The search did not return any results from the configured search engines.",
+            evidence_snippet: "No sources were discovered during the search process.",
+            source_ref: "DONNA AI Search System",
+            confidence: "low"
+          }]
+        }
+      };
+      state.latestResult = minimalResult;
+      renderReportView(minimalResult);
+    }
+    
     switchView("search");
     clearSearchStatus();
     refreshRecent();
@@ -597,6 +679,16 @@ async function loadSearchResult(searchId) {
     clearSearchStatus();
   }
 }
+
+// ============================================================================
+// LOAD REPORT BY ID (Helper function)
+// ============================================================================
+
+// Make it globally accessible for onclick handlers in HTML
+window.loadReportById = function(id) {
+  switchView('search');
+  loadSearchResult(id);
+};
 
 // ============================================================================
 // REFRESH RECENT SEARCHES
@@ -1051,13 +1143,45 @@ function updateAnalyticsStats(searches) {
   const completed = searches.filter(s => s.status === 'completed').length;
   const successRate = total > 0 ? Math.round((completed / total) * 100) : 0;
   
-  // Calculate average time (mock for now)
-  const avgTime = total > 0 ? Math.round(Math.random() * 30 + 15) : 0;
+  // Calculate average time from completed searches
+  let totalTime = 0;
+  let timeCount = 0;
+  searches.forEach(s => {
+    if (s.status === 'completed' && s.created_at && s.completed_at) {
+      const start = new Date(s.created_at);
+      const end = new Date(s.completed_at);
+      const duration = Math.round((end - start) / 1000); // seconds
+      if (duration > 0) {
+        totalTime += duration;
+        timeCount++;
+      }
+    }
+  });
+  const avgTime = timeCount > 0 ? Math.round(totalTime / timeCount) : 0;
+  
+  // Count unique data sources from results
+  const sourceSet = new Set();
+  searches.forEach(s => {
+    if (s.result) {
+      const sources = s.result.sources || [];
+      sources.forEach(src => {
+        const url = src.link || src.url;
+        if (url) {
+          try {
+            const domain = new URL(url).hostname;
+            sourceSet.add(domain);
+          } catch (e) {
+            sourceSet.add(url);
+          }
+        }
+      });
+    }
+  });
   
   document.getElementById('stat-total-searches').textContent = total;
   document.getElementById('stat-success-rate').textContent = `${successRate}%`;
   document.getElementById('stat-avg-time').textContent = `${avgTime}s`;
-  document.getElementById('stat-data-sources').textContent = '12'; // Mock
+  document.getElementById('stat-data-sources').textContent = sourceSet.size || '0';
 }
 
 function createActivityChart(searches) {
@@ -1073,13 +1197,25 @@ function createActivityChart(searches) {
   
   const ctx = canvas.getContext('2d');
   ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  
+  // Calculate actual activity for last 7 days
   const last7Days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date();
     date.setDate(date.getDate() - (6 - i));
-    return date.toLocaleDateString('en-US', { weekday: 'short' });
+    date.setHours(0, 0, 0, 0);
+    return date;
   });
   
-  const counts = last7Days.map(() => Math.floor(Math.random() * 20 + 5));
+  const counts = last7Days.map(date => {
+    return searches.filter(s => {
+      if (!s.created_at) return false;
+      const searchDate = new Date(s.created_at);
+      searchDate.setHours(0, 0, 0, 0);
+      return searchDate.getTime() === date.getTime();
+    }).length;
+  });
+  
+  const dayLabels = last7Days.map(d => d.toLocaleDateString('en-US', { weekday: 'short' }));
   
   // Simple bar chart
   const max = Math.max(...counts, 1);
@@ -1105,7 +1241,7 @@ function createActivityChart(searches) {
     ctx.fillStyle = 'var(--text-secondary)';
     ctx.font = '12px Inter';
     ctx.textAlign = 'center';
-    ctx.fillText(last7Days[i], x + (barWidth - barSpacing * 2) / 2, canvas.height - 5);
+    ctx.fillText(dayLabels[i], x + (barWidth - barSpacing * 2) / 2, canvas.height - 5);
     ctx.fillText(count.toString(), x + (barWidth - barSpacing * 2) / 2, y - 5);
   });
 }
@@ -1123,15 +1259,40 @@ function createTypesChart(searches) {
   
   const ctx = canvas.getContext('2d');
   ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-  const types = { 'both': 45, 'dark': 25, 'surface': 30 };
+  
+  // Calculate actual search types from searches
+  const types = { 'both': 0, 'dark': 0, 'surface': 0 };
+  searches.forEach(s => {
+    const mode = s.mode || 'both';
+    if (types.hasOwnProperty(mode)) {
+      types[mode]++;
+    } else {
+      types['both']++;
+    }
+  });
+  
   const colors = ['#ff6b35', '#ff8c42', '#ffaa00'];
+  const typeLabels = { 'both': 'Both', 'dark': 'Dark Web', 'surface': 'Surface Web' };
   
   let currentAngle = -Math.PI / 2;
   const total = Object.values(types).reduce((a, b) => a + b, 0);
   
+  if (total === 0) {
+    // Show empty state
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'var(--text-muted)';
+    ctx.font = '14px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText('No data available', canvas.width / 2, canvas.height / 2);
+    return;
+  }
+  
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   
-  Object.entries(types).forEach(([type, value], i) => {
+  let colorIndex = 0;
+  Object.entries(types).forEach(([type, value]) => {
+    if (value === 0) return;
+    
     const sliceAngle = (value / total) * 2 * Math.PI;
     const centerX = canvas.width / 2;
     const centerY = canvas.height / 2;
@@ -1141,7 +1302,7 @@ function createTypesChart(searches) {
     ctx.moveTo(centerX, centerY);
     ctx.arc(centerX, centerY, radius, currentAngle, currentAngle + sliceAngle);
     ctx.closePath();
-    ctx.fillStyle = colors[i];
+    ctx.fillStyle = colors[colorIndex % colors.length];
     ctx.fill();
     
     // Label
@@ -1151,9 +1312,10 @@ function createTypesChart(searches) {
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 12px Inter';
     ctx.textAlign = 'center';
-    ctx.fillText(type, labelX, labelY);
+    ctx.fillText(typeLabels[type] || type, labelX, labelY);
     
     currentAngle += sliceAngle;
+    colorIndex++;
   });
 }
 
@@ -1214,26 +1376,74 @@ function createThreatsChart(searches) {
   
   const ctx = canvas.getContext('2d');
   ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-  const threats = {
-    'Malware': 35,
-    'Phishing': 28,
-    'Ransomware': 20,
-    'DDoS': 12,
-    'Other': 5
+  
+  // Calculate entity types from search results
+  const entityCounts = {
+    'Emails': 0,
+    'Domains': 0,
+    'IPs': 0,
+    'Hashes': 0
   };
+  
+  searches.forEach(s => {
+    if (s.result && s.result.entities) {
+      const entities = s.result.entities;
+      if (entities.emails && Array.isArray(entities.emails)) {
+        entityCounts['Emails'] += entities.emails.length;
+      } else if (entities.summary && entities.summary.emails) {
+        entityCounts['Emails'] += entities.summary.emails;
+      }
+      
+      if (entities.domains && Array.isArray(entities.domains)) {
+        entityCounts['Domains'] += entities.domains.length;
+      } else if (entities.summary && entities.summary.domains) {
+        entityCounts['Domains'] += entities.summary.domains;
+      }
+      
+      if (entities.ips && Array.isArray(entities.ips)) {
+        entityCounts['IPs'] += entities.ips.length;
+      } else if (entities.summary && entities.summary.ips) {
+        entityCounts['IPs'] += entities.summary.ips;
+      }
+      
+      if (entities.hashes && Array.isArray(entities.hashes)) {
+        entityCounts['Hashes'] += entities.hashes.length;
+      } else if (entities.summary && entities.summary.hashes) {
+        entityCounts['Hashes'] += entities.summary.hashes;
+      }
+    }
+  });
+  
+  // Filter out zero values and sort by count
+  const threats = Object.entries(entityCounts)
+    .filter(([_, count]) => count > 0)
+    .sort(([_, a], [__, b]) => b - a)
+    .slice(0, 5); // Top 5
+  
+  if (threats.length === 0) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'var(--text-muted)';
+    ctx.font = '14px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText('No entity data available', canvas.width / 2, canvas.height / 2);
+    return;
+  }
+  
   const colors = ['#ef4444', '#f59e0b', '#ff6b35', '#8b5cf6', '#64748b'];
+  const total = threats.reduce((sum, [_, count]) => sum + count, 0);
   
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   
-  const max = Math.max(...Object.values(threats));
-  const barHeight = (canvas.height - 60) / Object.keys(threats).length;
+  const max = Math.max(...threats.map(([_, count]) => count));
+  const barHeight = (canvas.height - 60) / threats.length;
   const barSpacing = 10;
   
-  Object.entries(threats).forEach(([threat, value], i) => {
+  threats.forEach(([threat, value], i) => {
+    const percentage = total > 0 ? Math.round((value / total) * 100) : 0;
     const barWidth = (value / max) * (canvas.width - 100);
     const y = i * (barHeight + barSpacing) + 20;
     
-    ctx.fillStyle = colors[i];
+    ctx.fillStyle = colors[i % colors.length];
     ctx.fillRect(20, y, barWidth, barHeight - barSpacing);
     
     ctx.fillStyle = 'var(--text-primary)';
@@ -1242,20 +1452,11 @@ function createThreatsChart(searches) {
     ctx.fillText(threat, 25, y + barHeight / 2 + 4);
     
     ctx.textAlign = 'right';
-    ctx.fillText(`${value}%`, canvas.width - 20, y + barHeight / 2 + 4);
+    ctx.fillText(`${value} (${percentage}%)`, canvas.width - 20, y + barHeight / 2 + 4);
   });
 }
 
-// ============================================================================
-// SEARCHED REPORTS (Helper function)
-// ============================================================================
 
-// Make it globally accessible for onclick handlers
-window.loadReportById = function(id) {
-  // Switch to report view and load the specific report
-  switchView('search');
-  loadSearchResult(id);
-};
 
 // ============================================================================
 // INITIALIZATION

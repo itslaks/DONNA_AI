@@ -18,8 +18,8 @@ export function renderReportView(result) {
     reportMetaLabel.textContent = `Sources: ${stats.scraped_sources_total || 0} • Emails: ${entities.emails || 0} • Domains: ${entities.domains || 0} • IPs: ${entities.ips || 0}`;
   }
 
-  // Render primary content
-  const report = result.report || {};
+  // Render primary content - check both 'report' and 'ai_report' for compatibility
+  const report = result.report || result.ai_report || {};
   
   reportPrimary.innerHTML = `
     <div class="report-section-block">
@@ -62,29 +62,114 @@ export function renderReportView(result) {
 
 function renderFindings(findings) {
   if (!findings || findings.length === 0) {
-    return '<p style="color: var(--text-muted);">No findings recorded.</p>';
+    return '<p style="color: var(--text-muted); padding: 20px; text-align: center; background: rgba(255, 107, 53, 0.05); border-radius: 8px;">No findings recorded.</p>';
   }
   
-  return findings.map((f, i) => `
-    <div style="margin-bottom: 20px; padding: 16px; background: rgba(255, 107, 53, 0.05); border-radius: 8px;">
-      <h4 style="margin-bottom: 8px; color: var(--orange-primary);">${i + 1}. ${f.title || 'Untitled'}</h4>
-      <p style="margin-bottom: 8px;">${f.summary || ''}</p>
-      ${f.source_ref ? `<p style="font-size: 13px; color: var(--text-muted);"><strong>Source:</strong> ${f.source_ref}</p>` : ''}
-      ${f.confidence ? `<p style="font-size: 13px; color: var(--text-muted);"><strong>Confidence:</strong> ${f.confidence}</p>` : ''}
+  return findings.map((f, i) => {
+    const confidence = f.confidence || 'medium';
+    const confidenceColors = {
+      'high': 'var(--success)',
+      'medium': 'var(--orange-primary)',
+      'low': 'var(--warning)'
+    };
+    const confidenceColor = confidenceColors[confidence] || 'var(--text-muted)';
+    
+    return `
+    <div style="margin-bottom: 20px; padding: 16px; background: rgba(255, 107, 53, 0.05); border-radius: 8px; border-left: 3px solid ${confidenceColor};">
+      <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px;">
+        <h4 style="margin: 0; color: var(--orange-primary); flex: 1;">${i + 1}. ${escapeHtml(f.title || 'Untitled')}</h4>
+        ${confidence ? `<span style="padding: 4px 8px; border-radius: 12px; font-size: 11px; background: ${confidenceColor}20; color: ${confidenceColor}; text-transform: uppercase; font-weight: 600;">${confidence}</span>` : ''}
+      </div>
+      <p style="margin-bottom: 12px; line-height: 1.6; color: var(--text-primary);">${escapeHtml(f.summary || '')}</p>
+      ${f.evidence_snippet ? `<div style="margin-bottom: 12px; padding: 12px; background: rgba(0, 0, 0, 0.2); border-radius: 6px; border-left: 3px solid var(--orange-primary);">
+        <p style="margin: 0; font-size: 13px; font-style: italic; color: var(--text-secondary); line-height: 1.5;">${escapeHtml(f.evidence_snippet)}</p>
+      </div>` : ''}
+      ${f.source_ref ? `<p style="font-size: 12px; color: var(--text-muted); margin: 0;">
+        <i class="fa-solid fa-link" style="margin-right: 4px;"></i>
+        <strong>Source:</strong> 
+        <a href="${escapeHtml(f.source_ref)}" target="_blank" rel="noopener noreferrer" style="color: var(--orange-primary); text-decoration: none; word-break: break-all;">
+          ${escapeHtml(f.source_ref)}
+        </a>
+      </p>` : ''}
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 function renderEntities(entities) {
   if (!entities) return '<p style="color: var(--text-muted);">No entities extracted.</p>';
   
-  const items = [];
-  if (entities.emails?.length) items.push(`<strong>Emails:</strong> ${entities.emails.length}`);
-  if (entities.domains?.length) items.push(`<strong>Domains:</strong> ${entities.domains.length}`);
-  if (entities.ips?.length) items.push(`<strong>IPs:</strong> ${entities.ips.length}`);
-  if (entities.hashes?.length) items.push(`<strong>Hashes:</strong> ${entities.hashes.length}`);
+  // Handle both summary format and full format
+  const emails = entities.emails || [];
+  const domains = entities.domains || [];
+  const ips = entities.ips || [];
+  const hashes = entities.hashes || [];
   
-  return items.length ? items.join('<br>') : '<p style="color: var(--text-muted);">No entities found.</p>';
+  let html = '';
+  
+  if (emails.length > 0) {
+    html += `<div style="margin-bottom: 16px;">
+      <strong style="color: var(--orange-primary); display: block; margin-bottom: 8px;">
+        <i class="fa-solid fa-envelope" style="margin-right: 6px;"></i>Emails (${emails.length})
+      </strong>
+      <div style="max-height: 150px; overflow-y: auto; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+        ${emails.slice(0, 20).map(email => 
+          `<div style="padding: 4px 0; font-family: 'Courier New', monospace; font-size: 13px; word-break: break-all;">${escapeHtml(email)}</div>`
+        ).join('')}
+        ${emails.length > 20 ? `<div style="color: var(--text-muted); font-size: 12px; padding-top: 4px;">... and ${emails.length - 20} more</div>` : ''}
+      </div>
+    </div>`;
+  }
+  
+  if (domains.length > 0) {
+    html += `<div style="margin-bottom: 16px;">
+      <strong style="color: var(--orange-primary); display: block; margin-bottom: 8px;">
+        <i class="fa-solid fa-globe" style="margin-right: 6px;"></i>Domains (${domains.length})
+      </strong>
+      <div style="max-height: 150px; overflow-y: auto; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+        ${domains.slice(0, 20).map(domain => 
+          `<div style="padding: 4px 0; font-family: 'Courier New', monospace; font-size: 13px; word-break: break-all;">${escapeHtml(domain)}</div>`
+        ).join('')}
+        ${domains.length > 20 ? `<div style="color: var(--text-muted); font-size: 12px; padding-top: 4px;">... and ${domains.length - 20} more</div>` : ''}
+      </div>
+    </div>`;
+  }
+  
+  if (ips.length > 0) {
+    html += `<div style="margin-bottom: 16px;">
+      <strong style="color: var(--orange-primary); display: block; margin-bottom: 8px;">
+        <i class="fa-solid fa-network-wired" style="margin-right: 6px;"></i>IP Addresses (${ips.length})
+      </strong>
+      <div style="max-height: 150px; overflow-y: auto; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+        ${ips.slice(0, 20).map(ip => 
+          `<div style="padding: 4px 0; font-family: 'Courier New', monospace; font-size: 13px;">${escapeHtml(ip)}</div>`
+        ).join('')}
+        ${ips.length > 20 ? `<div style="color: var(--text-muted); font-size: 12px; padding-top: 4px;">... and ${ips.length - 20} more</div>` : ''}
+      </div>
+    </div>`;
+  }
+  
+  if (hashes.length > 0) {
+    html += `<div style="margin-bottom: 16px;">
+      <strong style="color: var(--orange-primary); display: block; margin-bottom: 8px;">
+        <i class="fa-solid fa-fingerprint" style="margin-right: 6px;"></i>Hashes (${hashes.length})
+      </strong>
+      <div style="max-height: 150px; overflow-y: auto; padding: 8px; background: rgba(255, 107, 53, 0.05); border-radius: 6px;">
+        ${hashes.slice(0, 10).map(hash => 
+          `<div style="padding: 4px 0; font-family: 'Courier New', monospace; font-size: 12px; word-break: break-all;">${escapeHtml(hash)}</div>`
+        ).join('')}
+        ${hashes.length > 10 ? `<div style="color: var(--text-muted); font-size: 12px; padding-top: 4px;">... and ${hashes.length - 10} more</div>` : ''}
+      </div>
+    </div>`;
+  }
+  
+  return html || '<p style="color: var(--text-muted);">No entities found.</p>';
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
 }
 
 function renderStats(stats) {

@@ -1,4 +1,5 @@
 """
+scraper.py
 Scraping engine for DONNA AI.
 
 Responsibilities:
@@ -20,7 +21,7 @@ from urllib.parse import quote_plus, urlparse
 import requests
 from bs4 import BeautifulSoup, Comment
 
-from tor_manager import TORManager
+from python_files.tor_manager import TORManager
 
 USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -33,11 +34,13 @@ USER_AGENTS = [
 DARK_WEB_ENGINES = [
     "http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/search?query={query}",
     "http://haystak5njsmn2hqkewecpaxetahtwhsbsa64jom2k22z5afxhnpxfid.onion/?q={query}",
+    "http://3g2upl4pq6kufc4m.onion/?q={query}",  # DuckDuckGo onion
 ]
 
 CLEARNET_ENGINES = [
-    "https://duckduckgo.com/html/?q={query}",
     "https://html.duckduckgo.com/html/?q={query}",
+    "https://duckduckgo.com/html/?q={query}",
+    "https://www.startpage.com/sp/search?query={query}",
 ]
 
 
@@ -170,31 +173,120 @@ def build_search_results(
 
     for engine in engines:
         search_url = engine.format(query=quote_plus(query))
+        print(f"[SCRAPER] Searching: {search_url}")
         html = fetch_page(search_url, use_tor=use_dark, tor_client=tor_client, timeout=20)
         if not html:
+            print(f"[SCRAPER] Failed to fetch: {search_url}")
             continue
 
         soup = BeautifulSoup(html, "html.parser")
-        for a in soup.find_all("a", href=True):
-            href = a["href"]
-            title = a.get_text(strip=True)[:200]
-            if not href or not title:
-                continue
-            if href.startswith("/"):
-                parsed = urlparse(search_url)
-                href = f"{parsed.scheme}://{parsed.netloc}{href}"
-            if not href.startswith("http"):
+        
+        # Enhanced parsing for DuckDuckGo and various search engines
+        # DuckDuckGo specific selectors
+        ddg_selectors = [
+            '.result',  # Standard result
+            '.web-result',  # Web result
+            '.result__body',  # Result body
+            'div[data-testid="result"]',  # New DuckDuckGo structure
+            'article[data-testid="result"]',  # Article results
+        ]
+        
+        result_containers = []
+        for selector in ddg_selectors:
+            found = soup.select(selector)
+            if found:
+                result_containers = found
+                break
+        
+        # Fallback: find all links with href
+        if not result_containers:
+            result_containers = soup.find_all("a", href=True)
+        
+        for container in result_containers[:limit * 2]:  # Get more than needed for filtering
+            try:
+                # Extract link and title from container
+                if container.name == 'a':
+                    a = container
+                    href = a.get("href", "")
+                    title = a.get_text(strip=True)[:200]
+                else:
+                    a = container.find('a', href=True)
+                    if not a:
+                        continue
+                    href = a.get("href", "")
+                    # Try to get title from heading or link text
+                    title_elem = container.find(['h2', 'h3', 'h4', 'span', 'div'], class_=lambda x: x and ('title' in x.lower() or 'heading' in x.lower()))
+                    if not title_elem:
+                        title_elem = container.find(['h2', 'h3', 'h4']) or a
+                    title = title_elem.get_text(strip=True)[:200] if title_elem else a.get_text(strip=True)[:200]
+                
+                if not href:
+                    continue
+                
+                # Clean up DuckDuckGo redirect URLs
+                if 'duckduckgo.com/l/?uddg=' in href:
+                    try:
+                        from urllib.parse import unquote, urlparse, parse_qs
+                        parsed = urlparse(href)
+                        if 'uddg' in parse_qs(parsed.query):
+                            href = unquote(parse_qs(parsed.query)['uddg'][0])
+                    except:
+                        pass
+                
+                if not title or len(title) < 3:
+                    # Try to get title from href if no title found
+                    if href and href.startswith('http'):
+                        title = href.split('/')[-1].replace('-', ' ').replace('_', ' ')[:200]
+                    else:
+                        continue
+                
+                # Skip navigation/internal links
+                if any(skip in href.lower() for skip in ['javascript:', 'mailto:', '#', 'about:', 'void(0)']):
+                    continue
+                
+                # Handle relative URLs
+                if href.startswith("/"):
+                    parsed = urlparse(search_url)
+                    href = f"{parsed.scheme}://{parsed.netloc}{href}"
+                
+                # Skip if not HTTP(S) or onion
+                if not (href.startswith("http") or href.endswith(".onion")):
+                    continue
+                
+                # Extract snippet if available
+                snippet = ""
+                if container.name != 'a':
+                    snippet_elem = container.select_one('.result__snippet, .snippet, [data-testid="result-snippet"]')
+                    if snippet_elem:
+                        snippet = snippet_elem.get_text(strip=True)[:300]
+                    else:
+                        # Try to get text from container excluding title
+                        text_parts = []
+                        for p in container.find_all(['p', 'span', 'div']):
+                            text = p.get_text(strip=True)
+                            if text and text != title and len(text) > 20:
+                                text_parts.append(text[:200])
+                                if len(' '.join(text_parts)) > 300:
+                                    break
+                        snippet = ' '.join(text_parts)[:300]
+                
+                results.append(
+                    {
+                        "title": title,
+                        "link": href,
+                        "snippet": snippet,
+                        "type": "dark_web" if use_dark else "clearnet",
+                        "source_engine": engine,
+                    }
+                )
+                
+                print(f"[SCRAPER] Found: {title[:50]}... -> {href[:60]}...")
+                
+            except Exception as e:
+                print(f"[SCRAPER] Error parsing container: {e}")
                 continue
 
-            results.append(
-                {
-                    "title": title,
-                    "link": href,
-                    "type": "dark_web" if use_dark else "clearnet",
-                    "source_engine": engine,
-                }
-            )
-
+        print(f"[SCRAPER] Extracted {len(results)} results from {engine}")
         time.sleep(0.4 + random.uniform(0.1, 0.5))
 
     # Deduplicate by URL
@@ -241,6 +333,7 @@ def scrape_batch(
     entries: List[Dict[str, Any]],
     max_workers: int,
     tor_client: Optional[TORManager] = None,
+    search_id: Optional[str] = None,
 ) -> Tuple[Dict[str, str], List[Dict[str, Any]]]:
     """
     Concurrently scrape a batch of URLs.
@@ -254,11 +347,13 @@ def scrape_batch(
 
     scraped_content: Dict[str, str] = {}
     sources: List[Dict[str, Any]] = []
+    total = len(entries)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
             executor.submit(_scrape_single, entry, tor_client, 25): entry for entry in entries
         }
+        completed = 0
         for future in as_completed(futures):
             try:
                 entry, text = future.result()
@@ -266,6 +361,24 @@ def scrape_batch(
                 if url and text and len(text) > 200:
                     scraped_content[url] = text
                     sources.append(entry)
+                
+                completed += 1
+                # Emit progress update every few completions
+                if search_id and completed % max(1, total // 5) == 0:
+                    try:
+                        from app import emit_search_progress
+                        progress = 45 + int((completed / total) * 20)  # 45-65% range
+                        emit_search_progress(search_id, {
+                            'phase': 'scraping',
+                            'progress': progress,
+                            'message': f'Scraped {completed}/{total} sources...',
+                            'status': 'running',
+                            'scraped_count': completed,
+                            'total_sources': total
+                        })
+                    except:
+                        pass  # Don't fail scraping if progress emit fails
+                        
             except Exception as exc:  # pragma: no cover - defensive
                 print(f"[SCRAPER] Error scraping entry: {exc}")
                 continue

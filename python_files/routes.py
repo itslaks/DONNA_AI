@@ -1,4 +1,5 @@
 """
+routes.py
 API routes for DONNA AI.
 Handles search initiation, status polling, history, and exports.
 """
@@ -8,9 +9,10 @@ from datetime import datetime
 import uuid
 
 # Import from your modules
-from search_orchestrator import run_search
-from exporter import export_pdf, export_markdown, export_json, export_csv 
-from models import SearchRecord, save_search, get_search, list_searches
+from python_files.search_orchestrator import run_search
+from python_files.exporter import export_pdf, export_markdown, export_json, export_csv 
+from python_files.models import SearchRecord, save_search, get_search, list_searches
+
 from app import task_queue, record_search_in_session, update_search_status_in_session
 
 
@@ -18,87 +20,103 @@ api_bp = Blueprint("api", __name__)
 
 @api_bp.route("/search", methods=["POST"])
 def search():
-    queue = current_app.extensions.get("task_queue")
-
-    if queue is None:
-        return jsonify({
-            "error": "Search queue unavailable. Redis is not running.",
-            "status": 503
-        }), 503
+    import threading
+    from flask import current_app
+    from python_files.tasks import search_task
 
     data = request.get_json()
     query = data.get("query")
     mode = data.get("mode")
     advanced = data.get("advanced", {})
 
-    # Create job - job_id will be retrieved from RQ context in the task
-    job = queue.enqueue(
-        "tasks.search_task",
-        query=query,
-        mode=mode,
-        advanced=advanced,
-        job_timeout=None
+    provider_mode = session.get("provider_mode", "cloud")
+    advanced["provider_mode"] = provider_mode
+
+    current_app.logger.info(
+        f"Starting search: query='{query}', mode={mode}, provider={provider_mode}"
     )
 
-    # Use job_id as search_id since they're the same identifier
-    search_id = job.id
-    
-    # Record search in session for history tracking
+    search_id = str(uuid.uuid4())
+
     try:
         record_search_in_session(query, mode, search_id, "queued")
     except Exception as e:
         current_app.logger.warning(f"Failed to record search in session: {e}")
 
+    # 👇 CAPTURE REAL APP OBJECT
+    app = current_app._get_current_object()
+    
+    # Store socketio in a way that's accessible from background thread
+    from app import socketio as global_socketio
+    app_socketio = global_socketio
+
+    # 👇 MUST BE NESTED HERE
+    def run_search_async():
+        with app.app_context():
+            try:
+                # Ensure socketio is available in app extensions
+                if 'socketio' not in app.extensions:
+                    app.extensions['socketio'] = app_socketio
+                
+                app.logger.info(
+                    f"Background thread started for search: {search_id}"
+                )
+                search_task(
+                    query=query,
+                    mode=mode,
+                    advanced=advanced,
+                    search_id=search_id,
+                )
+            except Exception as e:
+                app.logger.error(
+                    f"Search thread failed: {e}", exc_info=True
+                )
+
+    # Start background thread
+    thread = threading.Thread(
+        target=run_search_async,
+        daemon=True
+    )
+    thread.start()
+
     return jsonify({
-        "job_id": job.id,
+        "job_id": search_id,
         "search_id": search_id,
         "status": "queued"
     }), 202
 
 
-@api_bp.route('/search/<search_id>/status', methods=['GET'])
+@api_bp.route('/search/status/<search_id>', methods=['GET'])
 def get_search_status(search_id):
-    """Get status and results of a search."""
+    """Get current status of a search."""
     try:
-        # Try to get from models
-        record = get_search(search_id)
+        from python_files.tasks import get_search_status as get_task_status
         
-        if not record:
-            # Check if it's in session history as fallback
-            from flask import session
-            history = session.get('search_history', [])
-            for item in history:
-                if item.get('id') == search_id:
-                    return jsonify({
-                        'search_id': search_id,
-                        'status': item.get('status', 'unknown'),
-                        'query': item.get('query', ''),
-                        'mode': item.get('scope', 'both'),
-                        'created_at': item.get('created_at', ''),
-                        'result': None
-                    })
-            
-            return jsonify({'error': 'Search not found'}), 404
+        status_info = get_task_status(search_id)
+        if not status_info:
+            # Try to get from models
+            record = get_search(search_id)
+            if record:
+                status_info = {
+                    'search_id': record.id,
+                    'query': record.query,
+                    'mode': record.mode,
+                    'status': record.status,
+                    'created_at': record.created_at.isoformat() + 'Z',
+                }
+                if record.completed_at:
+                    status_info['completed_at'] = record.completed_at.isoformat() + 'Z'
+                if record.error:
+                    status_info['error'] = record.error
+                if record.result:
+                    status_info['result'] = record.result
+            else:
+                return jsonify({'error': 'Search not found'}), 404
         
-        response = {
-            'search_id': search_id,
-            'status': record.status,
-            'query': record.query,
-            'mode': record.mode,
-            'created_at': record.created_at.isoformat() + 'Z',
-        }
-        
-        # Include results if completed
-        if record.status == 'completed':
-            response['result'] = record.to_full_dict()
-        
-        # Include error if failed
-        if record.status == 'failed' and record.error:
-            response['error'] = record.error
-        
-        return jsonify(response)
+        return jsonify(status_info)
         
     except Exception as e:
+        current_app.logger.error(f"Error getting search status: {e}")
         return jsonify({'error': str(e)}), 500
 
 
@@ -177,7 +195,7 @@ def get_providers():
     """Get current AI provider configuration."""
     try:
         from flask import current_app, session
-        from config import get_config
+        from python_files.config import get_config
         
         config = get_config()
         active_mode = session.get('provider_mode', config.AI_PROVIDER_MODE)

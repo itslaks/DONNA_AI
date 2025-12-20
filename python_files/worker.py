@@ -1,4 +1,5 @@
 """
+worker.py
 Windows-compatible RQ worker script for DONNA AI.
 
 This script configures RQ to work properly on Windows by:
@@ -47,10 +48,10 @@ if platform.system() == 'Windows':
     print("✅ Patched RQ timeouts for Windows compatibility")
 
 from redis import Redis
-from config import Config
+from python_files.config import Config
 
 # Import tasks so they're registered
-import tasks
+import python_files.tasks
 
 
 def main():

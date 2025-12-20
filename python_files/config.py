@@ -1,4 +1,5 @@
 """
+config.py
 Central configuration for DONNA AI OSINT Platform.
 
 Provides a single place to manage environment-specific settings.

@@ -1,4 +1,5 @@
 """
+app.py
 DONNA AI – Intelligence OSINT Platform
 Core application entrypoint.
 
@@ -30,7 +31,7 @@ from redis import Redis
 from rq import Queue
 
 try:
-    from config import Config  # central configuration module
+    from python_files.config import Config
 except ImportError:
     # Minimal fallback config so app can still run in dev while config.py is created
     class Config:  # type: ignore
@@ -121,6 +122,9 @@ def _configure_socketio(app: Flask) -> None:
         ping_timeout=60,
         ping_interval=25,
     )
+    
+    # Store socketio in app extensions for access from background threads
+    app.extensions["socketio"] = socketio
 
     if message_queue:
         app.logger.info("✅ Socket.IO initialized with message queue %s", message_queue)
@@ -130,7 +134,7 @@ def _configure_socketio(app: Flask) -> None:
 
 def _register_blueprints(app: Flask) -> None:
     try:
-        from routes import api_bp
+        from python_files.routes import api_bp
     except ImportError:
         api_bp = None
         app.logger.warning("routes.api_bp not found yet; API routes will be unavailable")
@@ -287,8 +291,46 @@ def handle_leave_search_room(data):
 
 
 def emit_search_progress(search_id: str, payload: Dict[str, Any], event: str = "search_progress") -> None:
+    """
+    Emit search progress updates via Socket.IO.
+    Works from background threads by using Flask application context.
+    """
     room = _search_room_name(search_id)
-    socketio.emit(event, payload, room=room)
+    progress = payload.get('progress', 0)
+    message = payload.get('message', '')
+    
+    # Get socketio instance - try multiple methods
+    sock = None
+    
+    try:
+        # Method 1: Try to get from Flask app context (for background threads)
+        from flask import has_app_context, current_app
+        
+        if has_app_context():
+            try:
+                app = current_app._get_current_object()
+                if hasattr(app, 'extensions') and 'socketio' in app.extensions:
+                    sock = app.extensions['socketio']
+            except:
+                pass
+    except:
+        pass
+    
+    # Method 2: Use global socketio (should work with threading mode)
+    if not sock and socketio:
+        sock = socketio
+    
+    # Emit the event
+    if sock:
+        try:
+            sock.emit(event, payload, room=room, namespace='/')
+            print(f"[SOCKETIO] ✅ [{search_id[:8]}] Progress {progress}%: {message}")
+        except Exception as e:
+            print(f"[SOCKETIO ERROR] Failed to emit: {e}")
+            import traceback
+            traceback.print_exc()
+    else:
+        print(f"[SOCKETIO WARNING] SocketIO not available - progress update lost: {message}")
 
 
 def _search_room_name(search_id: str) -> str:

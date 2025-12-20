@@ -58,7 +58,7 @@
       transform: scale(1);
     }
   }
-  
+
   @keyframes slide-up {
     from {
       opacity: 0;
@@ -70,6 +70,18 @@
     }
   }
   
+  @keyframes reveal-panel {
+    from {
+      opacity: 0;
+      transform: translateY(40px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  
+
   /* ===========================
      CONTINUOUS ANIMATIONS
      =========================== */
@@ -192,11 +204,18 @@
   @keyframes text-flicker {
     0%, 100% {
       opacity: 1;
-      text-shadow: 0 0 10px rgba(255, 107, 53, 0.5);
+      text-shadow: 
+        0 0 20px rgba(255, 107, 53, 0.6),
+        0 0 40px rgba(255, 107, 53, 0.3);
     }
-    50% {
-      opacity: 0.9;
-      text-shadow: 0 0 20px rgba(255, 107, 53, 0.8);
+    45%, 55% {
+      opacity: 0.95;
+      text-shadow: 
+        0 0 30px rgba(255, 107, 53, 0.8),
+        0 0 60px rgba(255, 107, 53, 0.4);
+    }
+    48%, 52% {
+      opacity: 0.85;
     }
   }
   

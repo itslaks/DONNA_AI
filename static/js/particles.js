@@ -1,3 +1,5 @@
+/* particles.js */
+
 export function initParticles() {
   const bg = document.querySelector('.cyberpunk-bg');
   if (!bg) return;
