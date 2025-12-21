@@ -14,6 +14,7 @@ Modern **dark web + surface web** intelligence gathering platform with real-time
 - 🌐 **Surface Web Search**: Meta-search across DuckDuckGo and other clearnet engines
 - 🧅 **Dark Web Search**: Tor-enabled searches across .onion domains and dark web search engines
 - 🔄 **Dual Mode**: Search both simultaneously for complete intelligence coverage
+- 🔎 **Query Enhancement**: Automatic query expansion and optimization for better results
 
 ### **AI-Powered Intelligence Reports**
 - 🤖 **Multi-Provider AI Support**:
@@ -21,19 +22,26 @@ Modern **dark web + surface web** intelligence gathering platform with real-time
   - **Local LLM (Ollama)**: Privacy-focused local processing with automatic fallback
   - **Offline Mode**: Deterministic report generation when AI is unavailable
 - 📊 **Professional Reports**: Structured intelligence reports with executive summaries, findings, confidence scores, and source indexing
-- 🎨 **Multiple Export Formats**: PDF, Markdown, JSON, and CSV exports
+- 🎨 **Multiple Export Formats**: PDF, Markdown, JSON, CSV, XML, HTML, Excel (XLSX), and YAML exports
+- 📈 **Advanced Report Generation**: Enhanced report templates with entity relationships and threat intelligence
 
 ### **Real-Time Processing**
 - ⚡ **WebSocket Streaming**: Live progress updates during search execution
 - 🔄 **Background Jobs**: Non-blocking search processing using threading (Windows-compatible)
 - 📈 **Progress Tracking**: Phase-by-phase status updates (Initializing → Searching → Scraping → Processing → AI Analysis)
 - 🔧 **Optional RQ Support**: Redis Queue worker available for distributed processing
+- 📊 **Performance Monitoring**: Real-time metrics, timing analysis, and performance dashboards
 
 ### **Advanced Capabilities**
 - 🛡️ **Tor Integration**: Automatic Tor circuit management with embedded Tor support
 - 🔍 **Entity Extraction**: Automated extraction of emails, IPs, domains, hashes, and other IOCs
 - 🧩 **Pattern Analysis**: Confidence scoring and relationship mapping
 - 🔐 **Security-First**: Rate limiting, request sanitization, and anti-detection measures
+- 🚨 **Threat Intelligence**: Integration with VirusTotal, AbuseIPDB, OTX, and other TI sources
+- 🤖 **ML-Powered Relevance**: TF-IDF and cosine similarity for intelligent result ranking
+- 💾 **Advanced Caching**: LRU cache with TTL for improved performance
+- 👥 **Real-Time Collaboration**: Shared search sessions, comments, annotations, and live presence
+- 🔗 **Entity Relationships**: Automatic mapping of relationships between extracted entities
 
 ---
 
@@ -75,19 +83,31 @@ Modern **dark web + surface web** intelligence gathering platform with real-time
 
 | Component | Purpose |
 |-----------|---------|
-| `app.py` | Flask application factory, Socket.IO integration, session management |
-| `python_files/routes.py` | REST API endpoints for search, status, history, exports |
+| `app.py` | Flask application factory, Socket.IO integration, session management, collaboration handlers |
+| `python_files/routes.py` | REST API endpoints for search, status, history, exports, performance, cache |
 | `python_files/worker.py` | RQ worker process for background job execution (optional) |
 | `python_files/tasks.py` | Background task functions using threading (Windows-compatible) |
 | `python_files/search_orchestrator.py` | Main search coordination and workflow management |
 | `python_files/scraper.py` | Web scraping engine with anti-detection and concurrent fetching |
+| `python_files/advanced_scraper.py` | Enhanced scraping with advanced anti-detection and retry logic |
 | `python_files/tor_manager.py` | Tor circuit management, health monitoring, embedded Tor support |
 | `python_files/ai_provider.py` | Multi-provider AI integration (Gemini, Ollama, fallback) |
+| `python_files/advanced_report_generator.py` | Enhanced report generation with entity relationships |
 | `python_files/data_processor.py` | Entity extraction, pattern analysis, confidence scoring |
-| `python_files/exporter.py` | Report export in PDF, Markdown, JSON, CSV formats |
+| `python_files/exporter.py` | Report export in 8 formats: PDF, Markdown, JSON, CSV, XML, HTML, Excel, YAML |
 | `python_files/models.py` | Data models and in-memory storage layer |
 | `python_files/config.py` | Centralized configuration management |
 | `python_files/utils.py` | Utility functions and helpers |
+| `python_files/validators.py` | Input validation and sanitization |
+| `python_files/middleware.py` | Request/response middleware and security headers |
+| `python_files/cache_manager.py` | LRU cache with TTL for search results and scraped content |
+| `python_files/performance_monitor.py` | Performance metrics collection and analysis |
+| `python_files/collaboration.py` | Real-time collaboration features (sessions, comments, annotations) |
+| `python_files/threat_intelligence.py` | Threat intelligence integration (VirusTotal, AbuseIPDB, OTX) |
+| `python_files/ml_relevance.py` | ML-based relevance scoring using TF-IDF and cosine similarity |
+| `python_files/query_enhancer.py` | Query expansion and optimization |
+| `python_files/entity_relationships.py` | Entity relationship mapping and graph construction |
+| `python_files/connection_pool.py` | HTTP connection pooling for improved performance |
 
 ---
 
@@ -104,219 +124,163 @@ Modern **dark web + surface web** intelligence gathering platform with real-time
 
 ## 📦 Installation & Setup
 
-### **🪟 Option A: Automated Setup (Windows - RECOMMENDED)**
+### **🪟 Option A: Automated Setup (Windows/Linux/macOS)**
 
-DONNA AI includes powerful batch scripts for Windows that automate the entire setup and operation process.
+DONNA AI includes platform-specific startup scripts that automate background services.
 
-#### **🎬 One-Click Complete Setup**
+#### **🎬 Quick Start**
 
+**Windows:**
 ```cmd
-# 1. Clone the repository
-git clone https://github.com/yourusername/donna-ai.git
-cd donna-ai
-
-# 2. Run system check (checks all prerequisites)
-check_system.bat
-
-# 3. Start everything with one command
-start_all.bat
+cd "starter files"
+start_windows.bat
+# Then manually start Flask: python app.py
 ```
 
-That's it! The system will automatically:
-- ✅ Create Python virtual environment
-- ✅ Install all dependencies
-- ✅ Start Redis server
+**Linux:**
+```bash
+cd "starter files"
+chmod +x start_linux.sh stop_linux.sh
+./start_linux.sh
+# Then manually start Flask: python app.py
+```
+
+**macOS:**
+```bash
+cd "starter files"
+chmod +x start_mac.sh stop_mac.sh
+./start_mac.sh
+# Then manually start Flask: python app.py
+```
+
+The startup scripts will automatically:
+- ✅ Activate virtual environment (if exists)
+- ✅ Start Redis server (if available)
 - ✅ Start Tor service (if available)
-- ✅ Launch RQ worker
-- ✅ Start Flask application
+- ✅ Launch RQ worker in background (if available)
+- ⚠️ **Flask application must be started manually**: `python app.py`
 
-**Access the platform:** Open `http://localhost:5000` in your browser
-
----
-
-#### **📜 Available Batch Scripts**
-
-All batch scripts are located in the `starter files/` directory.
-
-| Script | Description | Usage |
-|--------|-------------|-------|
-| **`starter files/check_system.bat`** | Validates all system requirements | Run before first use |
-| **`starter files/start_all.bat`** | Starts all services (Redis, Tor, Worker, Flask) | One-click startup |
-| **`starter files/start_worker.bat`** | Starts only the RQ worker (optional) | Manual worker control |
-| **`starter files/start_app.bat`** | Starts only Flask application | Manual Flask control |
-| **`starter files/stop_all.bat`** | Stops all DONNA AI services | Clean shutdown |
-| **`starter files/check_health.bat`** | Health check for all services | Diagnostic tool |
+**Access the platform:** After starting Flask, open `http://localhost:5000` in your browser
 
 ---
 
-#### **🔧 Detailed Windows Setup Steps**
+#### **📜 Available Executable Scripts**
 
-##### **Step 1: System Check**
+All scripts are located in the `starter files/` directory.
 
+| Platform | Script | Description |
+|----------|--------|-------------|
+| **Windows** | `start_windows.bat` | Starts background services (Redis, Tor, Worker) |
+| **Windows** | `stop_windows.bat` | Stops all background services |
+| **Linux** | `start_linux.sh` | Starts background services (Redis, Tor, Worker) |
+| **Linux** | `stop_linux.sh` | Stops all background services |
+| **macOS** | `start_mac.sh` | Starts background services (Redis, Tor, Worker) |
+| **macOS** | `stop_mac.sh` | Stops all background services |
+
+**Note:** Flask application (`python app.py`) must be started manually in a separate terminal.
+
+---
+
+#### **🔧 Detailed Setup Steps**
+
+##### **Windows Setup**
+
+**Step 1: Start Background Services**
 ```cmd
 cd "starter files"
-check_system.bat
-```
-
-Or from project root:
-```cmd
-"starter files\check_system.bat"
-```
-
-**What it checks:**
-- ✓ Python 3.8+ installation
-- ✓ pip package manager
-- ✓ Redis availability (port 6379)
-- ✓ Tor availability (port 9050)
-- ✓ Virtual environment existence
-- ✓ Configuration file (.env)
-
-**Expected Output:**
-```
-========================================================================
-                   DONNA AI - System Requirements Check
-========================================================================
-
-[CHECK] Python 3.8+
-Python 3.11.0
-[PASS]
-
-[CHECK] pip
-[PASS] pip is available
-
-[CHECK] Redis
-[WARN] Redis not running (will be started automatically)
-
-[CHECK] Tor
-[WARN] Tor not running (will use embedded Tor if available)
-
-[CHECK] Virtual Environment
-[PASS] Virtual environment exists
-
-[CHECK] Configuration File
-[PASS] .env file exists
-
-========================================================================
-                        SYSTEM CHECK SUMMARY
-========================================================================
-Tests Passed: 4
-Tests Failed: 0
-
-[RESULT] System is ready! You can now run start_all.bat
-```
-
----
-
-##### **Step 2: Start All Services**
-
-```cmd
-cd "starter files"
-start_all.bat
-```
-
-Or from project root:
-```cmd
-"starter files\start_all.bat"
+start_windows.bat
 ```
 
 **What it does:**
+1. **🐍 Virtual Environment** - Activates if exists
+2. **📦 Redis Server** - Starts on port 6379 (if available)
+3. **🧅 Tor Service** - Starts on ports 9050/9051 (if available)
+4. **⚙️ RQ Worker** - Launches in background (if available)
 
-1. **🐍 Virtual Environment**
-   - Creates `venv` if not exists
-   - Activates Python virtual environment
-   - Installs/updates all dependencies from `requirements.txt`
-
-2. **📦 Redis Server**
-   - Searches for Redis in common locations:
-     - `redis\redis-server.exe`
-     - `C:\Program Files\Redis\redis-server.exe`
-     - System PATH
-   - Starts Redis on port 6379
-   - Creates log directory for debugging
-
-3. **🧅 Tor Service**
-   - Searches for Tor in:
-     - Tor Browser installations
-     - System PATH
-   - Generates temporary `torrc` configuration
-   - Starts Tor on ports 9050 (SOCKS) and 9051 (Control)
-   - Waits for bootstrap (up to 60 seconds)
-
-4. **⚙️ RQ Worker**
-   - Launches background job processor
-   - Connects to Redis queue
-   - Uses Windows-compatible worker configuration
-   - Displays live processing logs
-
-5. **🌐 Flask Application**
-   - Starts web server on port 5000
-   - Enables Socket.IO for real-time updates
-   - Serves frontend UI
-
-**Expected Output:**
+**Step 2: Start Flask Application (Manual)**
+```cmd
+# From project root
+python app.py
 ```
-========================================================================
-                   DONNA AI - OSINT Platform
-                     Complete System Startup
-========================================================================
 
-This will start:
-  - Redis Server
-  - Tor Service
-  - RQ Worker (background jobs)
-  - Flask Application (web interface)
-
-[1/6] Checking Python installation...
-[OK] Python is installed
-
-[2/6] Checking Python virtual environment...
-[OK] Virtual environment activated
-
-[3/6] Checking Python dependencies...
-[OK] Dependencies already installed
-
-[4/6] Checking Redis server...
-Found Redis at: C:\Program Files\Redis\redis-server.exe
-Starting Redis server...
-[OK] Redis server started successfully
-
-[5/6] Checking Tor connection...
-Found Tor at: C:\Program Files\Tor Browser\Browser\TorBrowser\Tor\tor.exe
-Starting Tor service...
-Waiting for Tor to bootstrap (this may take 30-60 seconds)...
-[OK] Tor started successfully
-
-[6/6] Starting DONNA AI RQ Worker...
-
-========================================================================
-                     WORKER IS NOW RUNNING
-========================================================================
-
-The worker will process search jobs from the DONNA AI application.
-Press Ctrl+C to stop the worker.
+Or with virtual environment:
+```cmd
+call venv\Scripts\activate.bat && python app.py
 ```
+
+**Step 3: Stop Services (when done)**
+```cmd
+cd "starter files"
+stop_windows.bat
+```
+
+**Note:** Flask must be stopped manually (Ctrl+C in terminal)
 
 ---
 
-##### **Step 3: Individual Service Control (Optional)**
+##### **Linux Setup**
 
-**Start Worker Only:**
-```cmd
+**Step 1: Make Scripts Executable**
+```bash
 cd "starter files"
-start_worker.bat
+chmod +x start_linux.sh stop_linux.sh
 ```
 
-**Start Flask App Only:**
-```cmd
-cd "starter files"
-start_app.bat
+**Step 2: Start Background Services**
+```bash
+./start_linux.sh
 ```
 
-**Stop All Services:**
-```cmd
-cd "starter files"
-stop_all.bat
+**Step 3: Start Flask Application (Manual)**
+```bash
+# From project root
+python app.py
 ```
+
+Or with virtual environment:
+```bash
+source venv/bin/activate && python app.py
+```
+
+**Step 4: Stop Services (when done)**
+```bash
+./stop_linux.sh
+```
+
+**Note:** Flask must be stopped manually (Ctrl+C in terminal)
+
+---
+
+##### **macOS Setup**
+
+**Step 1: Make Scripts Executable**
+```bash
+cd "starter files"
+chmod +x start_mac.sh stop_mac.sh
+```
+
+**Step 2: Start Background Services**
+```bash
+./start_mac.sh
+```
+
+**Step 3: Start Flask Application (Manual)**
+```bash
+# From project root
+python app.py
+```
+
+Or with virtual environment:
+```bash
+source venv/bin/activate && python app.py
+```
+
+**Step 4: Stop Services (when done)**
+```bash
+./stop_mac.sh
+```
+
+**Note:** Flask must be stopped manually (Ctrl+C in terminal)
 
 ---
 
@@ -330,7 +294,7 @@ stop_all.bat
 https://github.com/microsoftarchive/redis/releases/download/win-3.0.504/Redis-x64-3.0.504.msi
 
 # Install to: C:\Program Files\Redis
-# Then run: start_all.bat
+# Then run: start_windows.bat
 ```
 
 **Solution 2: Use WSL (Windows Subsystem for Linux)**
@@ -340,13 +304,25 @@ sudo apt update
 sudo apt install redis-server
 redis-server
 
-# Keep WSL terminal open and run start_all.bat in Windows
+# Keep WSL terminal open and run start_windows.bat in Windows
 ```
 
 **Solution 3: Use Docker**
 ```cmd
 docker run -d -p 6379:6379 redis
-# Then run: cd "starter files" && start_all.bat
+# Then run: cd "starter files" && start_windows.bat
+```
+
+**Linux/macOS:**
+```bash
+# Ubuntu/Debian
+sudo apt-get install redis-server
+
+# RHEL/CentOS
+sudo yum install redis
+
+# macOS
+brew install redis
 ```
 
 ---
@@ -358,7 +334,7 @@ docker run -d -p 6379:6379 redis
 1. Download from: https://www.torproject.org/download/
 2. Install to default location
 3. Close Tor Browser (don't need it running)
-4. Run: cd "starter files" && start_all.bat
+4. Run: cd "starter files" && start_windows.bat (or start_linux.sh/start_mac.sh)
 ```
 
 **Solution 2: Use Embedded Tor**
@@ -367,7 +343,16 @@ DONNA AI will automatically attempt to start embedded Tor.
 Just ensure TOR_ENABLED=1 in .env file.
 ```
 
-**Solution 3: Dark web searches will be skipped**
+**Solution 3: Install Tor Service (Linux/macOS)**
+```bash
+# Linux
+sudo apt-get install tor
+
+# macOS
+brew install tor
+```
+
+**Solution 4: Dark web searches will be skipped**
 ```
 Surface web searches will still work fine.
 ```
@@ -380,20 +365,20 @@ Surface web searches will still work fine.
 
 **Diagnostic Steps:**
 ```cmd
-# 1. Check if worker window is open
-#    Look for "DONNA AI - Worker" window
+# Windows: Check worker logs
+type logs\worker.log
 
-# 2. Check worker logs
-type logs\worker_YYYYMMDD.log
+# Linux/macOS: Check worker logs
+tail -f logs/worker.log
 
-# 3. Restart worker
-# Close worker window (Ctrl+C)
-cd "starter files"
-start_worker.bat
-
-# 4. Check Redis connection
+# Check Redis connection
 redis-cli ping
 # Should return: PONG
+
+# Restart services
+# Windows: stop_windows.bat then start_windows.bat
+# Linux: ./stop_linux.sh then ./start_linux.sh
+# macOS: ./stop_mac.sh then ./start_mac.sh
 ```
 
 ---
@@ -404,19 +389,20 @@ redis-cli ping
 
 **Solution:**
 ```cmd
-# Find process using port 5000
+# Windows: Find process using port 5000
 netstat -ano | findstr :5000
-
-# Kill the process (replace PID)
 taskkill /PID <PID> /F
+
+# Linux: Find process using port 5000
+lsof -i :5000
+kill -9 <PID>
+
+# macOS: Find process using port 5000
+lsof -i :5000
+kill -9 <PID>
 
 # Or change port in .env
 PORT=5001
-
-# Then restart
-cd "starter files"
-stop_all.bat
-start_all.bat
 ```
 
 ---
@@ -484,10 +470,34 @@ TOR_SOCKS_PORT=9050
 TOR_CONTROL_PORT=9051
 
 # Scraping
-MAX_CONCURRENT_WORKERS=8
-REQUEST_TIMEOUT_SECONDS=30
+MAX_CONCURRENT_WORKERS=16
+REQUEST_TIMEOUT_SECONDS=25
 DEFAULT_DARK_WEB_LIMIT=25
 DEFAULT_SURFACE_WEB_LIMIT=40
+
+# Caching
+ENABLE_CACHING=1
+CACHE_TTL_SEARCH=1800
+CACHE_TTL_SCRAPE=7200
+MAX_CACHE_SIZE=1000
+
+# Advanced Features
+ENABLE_QUERY_EXPANSION=1
+ENABLE_ENTITY_RELATIONSHIPS=1
+ENABLE_PERFORMANCE_MONITORING=1
+ENABLE_ML_RELEVANCE=1
+ENABLE_THREAT_INTEL=1
+ENABLE_COLLABORATION=1
+
+# Threat Intelligence APIs (optional)
+VIRUSTOTAL_API_KEY=your-virustotal-api-key
+ABUSEIPDB_API_KEY=your-abuseipdb-api-key
+OTX_API_KEY=your-otx-api-key
+SHODAN_API_KEY=your-shodan-api-key
+CENSYS_API_KEY=your-censys-api-key
+
+# Machine Learning
+ML_MODEL_PATH=models/relevance_model.pkl
 ```
 
 #### **5. Start Redis Server**
@@ -519,24 +529,68 @@ brew services start tor
 # Windows - see Windows setup above
 ```
 
-#### **7. Start RQ Worker (Optional)**
+#### **7. Start Background Services**
 
-```bash
-# In a new terminal (with venv activated)
-# Note: The system uses threading by default, RQ worker is optional
-python python_files/worker.py
+**Windows:**
+```cmd
+cd "starter files"
+start_windows.bat
 ```
 
-#### **8. Start Flask Application**
+**Linux:**
+```bash
+cd "starter files"
+chmod +x start_linux.sh
+./start_linux.sh
+```
+
+**macOS:**
+```bash
+cd "starter files"
+chmod +x start_mac.sh
+./start_mac.sh
+```
+
+This will start:
+- Redis server (if available)
+- Tor service (if available)
+- RQ worker in background (if available)
+
+#### **8. Start Flask Application (Manual)**
 
 ```bash
-# In another terminal (with venv activated)
+# In a terminal (with venv activated if using one)
 python app.py
 ```
+
+**Note:** Flask must be started manually. The startup scripts only start background services.
 
 #### **9. Access the Platform**
 
 Open your browser to: **http://localhost:5000**
+
+#### **10. Stop Services (When Done)**
+
+**Windows:**
+```cmd
+cd "starter files"
+stop_windows.bat
+# Then stop Flask: Press Ctrl+C in Flask terminal
+```
+
+**Linux:**
+```bash
+cd "starter files"
+./stop_linux.sh
+# Then stop Flask: Press Ctrl+C in Flask terminal
+```
+
+**macOS:**
+```bash
+cd "starter files"
+./stop_mac.sh
+# Then stop Flask: Press Ctrl+C in Flask terminal
+```
 
 ---
 
@@ -574,39 +628,48 @@ Open your browser to: **http://localhost:5000**
    - 📝 **Markdown**: Documentation-ready
    - 📊 **JSON**: Machine-readable
    - 📈 **CSV**: Spreadsheet-compatible
+   - 📋 **XML**: Structured data format
+   - 🌐 **HTML**: Web-viewable format
+   - 📑 **Excel (XLSX)**: Advanced spreadsheet format
+   - ⚙️ **YAML**: Configuration-friendly format
 
 ---
 
-### **🖥️ Windows Daily Usage (Automated)**
+### **🖥️ Daily Usage**
 
 #### **Starting Your Workday**
 
+**Windows:**
 ```cmd
-# Single command to start everything
 cd "starter files"
-start_all.bat
+start_windows.bat
+# Then in another terminal: python app.py
 ```
 
-Or from project root:
-```cmd
-"starter files\start_all.bat"
+**Linux:**
+```bash
+cd "starter files"
+./start_linux.sh
+# Then in another terminal: python app.py
+```
+
+**macOS:**
+```bash
+cd "starter files"
+./start_mac.sh
+# Then in another terminal: python app.py
 ```
 
 **What happens:**
-1. ✅ Checks system status
-2. ✅ Starts Redis (if needed)
+1. ✅ Activates virtual environment (if exists)
+2. ✅ Starts Redis (if available)
 3. ✅ Starts Tor (if available)
-4. ✅ Launches RQ worker in background (optional - system uses threading by default)
-5. ✅ Opens Flask app
-6. ✅ Opens browser automatically
-
-**You'll see windows for:**
-- **Worker Window** (if RQ worker is started): Background job processing (minimize this)
-- **Flask Window**: Web server logs (minimize this)
+4. ✅ Launches RQ worker in background (if available)
+5. ⚠️ **Flask must be started manually**: `python app.py`
 
 #### **Using the Platform**
 
-1. Browser opens automatically to `http://localhost:5000`
+1. Open browser to `http://localhost:5000`
 2. Enter your OSINT query
 3. Select search scope (both/dark/surface)
 4. Watch real-time progress
@@ -614,16 +677,26 @@ Or from project root:
 
 #### **Ending Your Workday**
 
+**Windows:**
 ```cmd
-# Clean shutdown of all services
 cd "starter files"
-stop_all.bat
+stop_windows.bat
+# Then stop Flask: Press Ctrl+C in Flask terminal
 ```
 
-**Or simply close the windows:**
-- Close worker window (Ctrl+C)
-- Close Flask window (Ctrl+C)
-- Services stop automatically
+**Linux:**
+```bash
+cd "starter files"
+./stop_linux.sh
+# Then stop Flask: Press Ctrl+C in Flask terminal
+```
+
+**macOS:**
+```bash
+cd "starter files"
+./stop_mac.sh
+# Then stop Flask: Press Ctrl+C in Flask terminal
+```
 
 ---
 
@@ -702,6 +775,26 @@ Expected Results:
 | `REQUEST_TIMEOUT_SECONDS` | HTTP request timeout | `30` |
 | `DEFAULT_DARK_WEB_LIMIT` | Max dark web results | `25` |
 | `DEFAULT_SURFACE_WEB_LIMIT` | Max surface web results | `40` |
+| **Caching** | | |
+| `ENABLE_CACHING` | Enable caching layer | `1` |
+| `CACHE_TTL_SEARCH` | Search cache TTL (seconds) | `1800` |
+| `CACHE_TTL_SCRAPE` | Scrape cache TTL (seconds) | `7200` |
+| `MAX_CACHE_SIZE` | Maximum cache size | `1000` |
+| **Advanced Features** | | |
+| `ENABLE_QUERY_EXPANSION` | Enable query enhancement | `1` |
+| `ENABLE_ENTITY_RELATIONSHIPS` | Enable entity relationship mapping | `1` |
+| `ENABLE_PERFORMANCE_MONITORING` | Enable performance tracking | `1` |
+| `ENABLE_ML_RELEVANCE` | Enable ML-based relevance scoring | `1` |
+| `ENABLE_THREAT_INTEL` | Enable threat intelligence | `1` |
+| `ENABLE_COLLABORATION` | Enable real-time collaboration | `1` |
+| **Threat Intelligence APIs** | | |
+| `VIRUSTOTAL_API_KEY` | VirusTotal API key (optional) | (none) |
+| `ABUSEIPDB_API_KEY` | AbuseIPDB API key (optional) | (none) |
+| `OTX_API_KEY` | OTX API key (optional) | (none) |
+| `SHODAN_API_KEY` | Shodan API key (optional) | (none) |
+| `CENSYS_API_KEY` | Censys API key (optional) | (none) |
+| **Machine Learning** | | |
+| `ML_MODEL_PATH` | Path to ML relevance model | `models/relevance_model.pkl` |
 
 ---
 
@@ -798,6 +891,51 @@ Change active AI provider.
 }
 ```
 
+### **Performance & Cache Endpoints**
+
+#### **GET `/api/performance/metrics`**
+Get performance metrics and statistics.
+
+**Response:**
+```json
+{
+  "success": true,
+  "performance_stats": {
+    "full_search": {
+      "count": 10,
+      "avg_time": 45.2,
+      "min_time": 30.1,
+      "max_time": 60.5,
+      "success_rate": 0.9,
+      "error_rate": 0.1
+    },
+    "scrape_batch": {...},
+    "extract_entities": {...}
+  },
+  "recent_metrics": [...],
+  "cache_stats": {
+    "search_cache": {
+      "size": 150,
+      "max_size": 500,
+      "ttl": 1800
+    },
+    "scrape_cache": {...},
+    "entity_cache": {...}
+  }
+}
+```
+
+#### **POST `/api/cache/clear`**
+Clear all caches.
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "All caches cleared"
+}
+```
+
 ### **Export Endpoints**
 
 #### **POST `/api/export`**
@@ -825,6 +963,15 @@ Export report in various formats.
   socket.emit('join_search_room', { search_id: 'xxx' });
   ```
 - `leave_search_room`: Leave search room
+- `create_shared_session`: Create a shared search session for collaboration
+  ```javascript
+  socket.emit('create_shared_session', { search_id: 'xxx', query: '...' });
+  ```
+- `join_shared_session`: Join an existing shared session
+- `add_comment`: Add a comment to a search result
+- `add_annotation`: Add an annotation to a search result
+- `update_presence`: Update user presence in a session
+- `get_comments`: Get comments for a search or result
 
 ### **Server → Client**
 
@@ -836,9 +983,17 @@ Export report in various formats.
     phase: 'scraping',
     progress: 45,
     message: 'Scraping complete',
-    scraped_sources: 23
+    scraped_sources: 23,
+    performance_metrics: {...}
   }
   ```
+- `shared_session_created`: Shared session created
+- `joined_shared_session`: Successfully joined a shared session
+- `user_joined_session`: Another user joined the session
+- `comment_added`: New comment added to a result
+- `annotation_added`: New annotation added to a result
+- `presence_updated`: User presence updated
+- `comments`: Comments for a search or result
 
 ---
 
@@ -878,7 +1033,7 @@ pytest tests/test_data_processor.py -v
 cd C:\path\to\donna-ai\starter files
 
 # Or use full path
-C:\path\to\donna-ai\starter files\start_all.bat
+C:\path\to\donna-ai\starter files\start_windows.bat
 ```
 
 ---
@@ -894,7 +1049,7 @@ Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
 
 # Then try again
 cd "starter files"
-start_all.bat
+start_windows.bat
 ```
 
 ---
@@ -951,12 +1106,13 @@ docker run -d -p 6379:6379 --name redis redis
 **Symptoms:** Search stuck at "queued", no progress updates
 
 **Solutions:**
-1. Check worker is running: Look for "Starting DONNA AI RQ Worker" in terminal
+1. Check worker is running: Check logs in `logs/worker.log`
 2. Verify Redis connection: Worker logs should show "Connected to Redis"
-3. Check for errors in worker terminal
-4. Restart worker: 
-   - Windows: Close worker window, run `cd "starter files" && start_worker.bat`
-   - Linux/macOS: `Ctrl+C` then `python python_files/worker.py`
+3. Check for errors in worker logs
+4. Restart services: 
+   - Windows: `cd "starter files" && stop_windows.bat && start_windows.bat`
+   - Linux: `cd "starter files" && ./stop_linux.sh && ./start_linux.sh`
+   - macOS: `cd "starter files" && ./stop_mac.sh && ./start_mac.sh`
    - Note: The system uses threading by default, so RQ worker is optional
 
 ---
@@ -1053,22 +1209,30 @@ REQUEST_TIMEOUT_SECONDS=60   # Longer timeout for slow sites
 DEFAULT_DARK_WEB_LIMIT=50    # More results per search
 ```
 
-### **Customizing Batch Scripts (Windows)**
+### **Customizing Startup Scripts**
 
-The batch scripts are fully customizable. Edit them to:
+The startup scripts are fully customizable. Edit them to:
 - Change port numbers
 - Add custom startup checks
 - Integrate additional services
 - Modify logging behavior
 
-Example customization in `start_all.bat`:
+**Windows Example** (`start_windows.bat`):
 ```batch
-REM Add custom service
-echo Starting custom service...
-start "Custom Service" cmd /c my_service.exe
-
 REM Change Redis port
 SET REDIS_PORT=6380
+
+REM Add custom service
+start "Custom Service" cmd /c my_service.exe
+```
+
+**Linux/macOS Example** (`start_linux.sh` or `start_mac.sh`):
+```bash
+# Change Redis port
+REDIS_PORT=6380
+
+# Add custom service
+nohup custom_service > "$LOG_DIR/custom.log" 2>&1 &
 ```
 
 ---
@@ -1114,6 +1278,14 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 🗺️ Roadmap
 
+- [x] Advanced caching layer
+- [x] Performance monitoring
+- [x] Threat intelligence integration
+- [x] ML-based relevance scoring
+- [x] Real-time collaboration
+- [x] Multiple export formats (8 formats)
+- [x] Entity relationship mapping
+- [x] Query enhancement
 - [ ] Database persistence (SQLAlchemy integration)
 - [ ] User authentication and multi-tenancy
 - [ ] Advanced visualization (network graphs, timelines)
@@ -1123,7 +1295,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [ ] Docker deployment
 - [ ] Kubernetes helm charts
 - [ ] Additional export formats (STIX, OpenIOC)
-- [ ] Machine learning for entity relationship extraction
 - [ ] Mobile application (iOS/Android)
 - [ ] Browser extension for quick searches
 
@@ -1136,20 +1307,34 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 #### **Windows**
 ```cmd
 cd "starter files"
-check_system.bat      # Check prerequisites
-start_all.bat         # Start everything
-start_worker.bat      # Start worker only (optional)
-start_app.bat         # Start Flask only
-stop_all.bat          # Stop all services
+start_windows.bat    # Start background services
+# Then manually: python app.py
+stop_windows.bat     # Stop background services
 ```
 
-#### **Linux/macOS**
+#### **Linux**
 ```bash
-source venv/bin/activate   # Activate venv
-python python_files/worker.py  # Start worker (optional)
-python app.py              # Start Flask app
-redis-cli ping            # Test Redis
+cd "starter files"
+chmod +x start_linux.sh stop_linux.sh
+./start_linux.sh      # Start background services
+# Then manually: python app.py
+./stop_linux.sh       # Stop background services
+```
+
+#### **macOS**
+```bash
+cd "starter files"
+chmod +x start_mac.sh stop_mac.sh
+./start_mac.sh        # Start background services
+# Then manually: python app.py
+./stop_mac.sh         # Stop background services
+```
+
+#### **Common Commands**
+```bash
+redis-cli ping                    # Test Redis
 curl http://localhost:5000/diag/health  # Health check
+python app.py                     # Start Flask (manual)
 ```
 
 ### **File Structure**
@@ -1167,24 +1352,50 @@ donna-ai/
 │   ├── config.py           # Configuration management
 │   ├── search_orchestrator.py  # Search coordination
 │   ├── scraper.py          # Web scraping engine
+│   ├── advanced_scraper.py # Enhanced scraping
 │   ├── tor_manager.py      # Tor circuit management
 │   ├── ai_provider.py      # AI integration (Gemini/Ollama)
+│   ├── advanced_report_generator.py # Enhanced reports
 │   ├── data_processor.py   # Entity extraction & analysis
-│   ├── exporter.py         # Report export functions
+│   ├── exporter.py         # Report export functions (8 formats)
 │   ├── models.py           # Data models & storage
-│   └── utils.py            # Utility functions
+│   ├── utils.py            # Utility functions
+│   ├── validators.py       # Input validation
+│   ├── middleware.py       # Request/response middleware
+│   ├── cache_manager.py    # Caching layer
+│   ├── performance_monitor.py # Performance tracking
+│   ├── collaboration.py    # Real-time collaboration
+│   ├── threat_intelligence.py # Threat intel integration
+│   ├── ml_relevance.py     # ML-based relevance scoring
+│   ├── query_enhancer.py   # Query expansion
+│   ├── entity_relationships.py # Entity relationship mapping
+│   └── connection_pool.py  # HTTP connection pooling
 │
-├── starter files/          # Windows batch scripts
-│   ├── start_all.bat       # 🪟 Start everything
-│   ├── start_worker.bat    # 🪟 Start worker only
-│   ├── start_app.bat      # 🪟 Start Flask only
-│   ├── stop_all.bat        # 🪟 Stop all services
-│   ├── check_system.bat    # 🪟 System check
-│   └── check_health.bat    # 🪟 Health check
+├── starter files/          # Platform-specific startup scripts
+│   ├── start_windows.bat   # 🪟 Windows: Start background services
+│   ├── stop_windows.bat    # 🪟 Windows: Stop background services
+│   ├── start_linux.sh      # 🐧 Linux: Start background services
+│   ├── stop_linux.sh       # 🐧 Linux: Stop background services
+│   ├── start_mac.sh        # 🍎 macOS: Start background services
+│   ├── stop_mac.sh         # 🍎 macOS: Stop background services
+│   └── README_STARTER_FILES.md  # Starter files documentation
 │
 ├── static/                 # Frontend assets
 │   ├── css/
+│   │   ├── styles.css
+│   │   ├── components.css
+│   │   ├── animations.css
+│   │   └── enhancements.css
 │   ├── js/
+│   │   ├── app.js              # Main application logic
+│   │   ├── websocket-client.js # WebSocket client module
+│   │   ├── report-renderer.js  # Report rendering module
+│   │   ├── export-manager.js   # Export functionality
+│   │   ├── theme-manager.js    # Dark/light theme management
+│   │   ├── particles.js        # Particle animations
+│   │   ├── realtime-analytics.js # Real-time analytics
+│   │   ├── keyboard-shortcuts.js # Keyboard shortcuts
+│   │   └── analytics-dashboard.js # Analytics dashboard
 │   └── images/
 │
 ├── templates/              # HTML templates
@@ -1225,6 +1436,33 @@ donna-ai/
 - [Google Gemini API Docs](https://ai.google.dev/docs) - Gemini integration
 - [Ollama Documentation](https://ollama.ai/docs) - Local LLM setup
 - [Prompt Engineering Guide](https://www.promptingguide.ai/) - Effective AI prompting
+
+---
+
+## 🎨 Frontend Architecture
+
+### **Modular JavaScript Structure**
+
+The frontend is organized into focused modules for maintainability:
+
+| Module | Purpose |
+|--------|---------|
+| `app.js` | Main application logic, state management, UI orchestration |
+| `websocket-client.js` | WebSocket connection management and event handling |
+| `report-renderer.js` | Report rendering and display logic |
+| `export-manager.js` | Export functionality for all 8 formats |
+| `theme-manager.js` | Dark/light theme management with persistence |
+| `particles.js` | Particle animation effects |
+| `realtime-analytics.js` | Real-time analytics and metrics display |
+| `keyboard-shortcuts.js` | Keyboard shortcut handling |
+| `analytics-dashboard.js` | Analytics dashboard and visualization |
+
+### **CSS Architecture**
+
+- `styles.css`: Core styles and layout
+- `components.css`: Reusable component styles
+- `animations.css`: Animation definitions
+- `enhancements.css`: Visual enhancements and effects
 
 ---
 
@@ -1344,6 +1582,58 @@ User selects provider mode
        ├─ Source metadata
        ├─ Basic statistics
        └─ No AI synthesis
+```
+
+### **Caching Architecture**
+
+```
+Request → Cache Manager
+    ↓
+    ├─ Check LRU Cache
+    │  ├─ Hit → Return cached result
+    │  └─ Miss → Continue
+    ↓
+    ├─ Check TTL
+    │  ├─ Expired → Remove from cache
+    │  └─ Valid → Use cached data
+    ↓
+    └─ Cache new result
+       ├─ Evict LRU if at max size
+       └─ Store with timestamp
+```
+
+### **Threat Intelligence Flow**
+
+```
+Entity Extraction
+    ↓
+    ├─ IP Address → AbuseIPDB, VirusTotal
+    ├─ Domain → VirusTotal, OTX
+    ├─ Hash → VirusTotal
+    ├─ URL → VirusTotal
+    └─ Email → OTX
+    ↓
+Aggregate Results
+    ↓
+Calculate Threat Score
+    ↓
+Enrich Report
+```
+
+### **ML Relevance Scoring**
+
+```
+Search Results
+    ↓
+TF-IDF Vectorization
+    ├─ Query vector
+    └─ Result vectors
+    ↓
+Cosine Similarity Calculation
+    ↓
+Relevance Scores
+    ↓
+Result Ranking
 ```
 
 ---
@@ -1587,6 +1877,58 @@ A: System will fall back automatically. Check:
 
 ---
 
+## 🆕 New Features & Enhancements
+
+### **Performance & Optimization**
+- **Advanced Caching**: LRU cache with TTL for search results, scraped content, and entity extractions
+- **Performance Monitoring**: Real-time metrics collection with detailed timing analysis
+- **Connection Pooling**: HTTP connection reuse for improved efficiency
+- **Query Enhancement**: Automatic query expansion and optimization
+
+### **Intelligence & Analysis**
+- **Threat Intelligence Integration**: 
+  - VirusTotal for file/URL analysis
+  - AbuseIPDB for IP reputation
+  - OTX (AlienVault) for threat indicators
+  - Shodan and Censys support (with API keys)
+- **ML-Powered Relevance**: TF-IDF vectorization and cosine similarity for intelligent result ranking
+- **Entity Relationships**: Automatic mapping of relationships between extracted entities
+- **Advanced Report Generation**: Enhanced reports with entity graphs and threat scores
+
+### **Collaboration**
+- **Real-Time Collaboration**: 
+  - Shared search sessions
+  - Comments and annotations on results
+  - Live user presence
+  - Collaborative filtering and tagging
+
+### **Export Formats**
+Now supports **8 export formats**:
+- PDF (professional briefing)
+- Markdown (documentation)
+- JSON (machine-readable)
+- CSV (spreadsheet)
+- XML (structured data)
+- HTML (web-viewable)
+- Excel/XLSX (advanced spreadsheets)
+- YAML (configuration-friendly)
+
+### **Frontend Enhancements**
+- **Modular Architecture**: Separated JavaScript into focused modules
+- **Theme Management**: Dark/light mode with persistence
+- **Real-Time Analytics**: Live performance dashboards
+- **Keyboard Shortcuts**: Power user productivity features
+- **Particle Animations**: Enhanced visual experience
+- **Export Manager**: Streamlined export workflow
+
+### **Security & Validation**
+- **Input Validation**: Comprehensive request validation and sanitization
+- **Security Headers**: Enhanced security headers (CSP, HSTS, etc.)
+- **Request Middleware**: Centralized request/response processing
+- **Error Handling**: Production-grade error handling with detailed logging
+
+---
+
 ## 🎁 Bonus: Community Resources
 
 ### **Example Queries**
@@ -1694,10 +2036,11 @@ Scheduled searches → CSV Export → Feed to SIEM/TIP
 ### **Before Asking for Help**
 
 Please check:
-- ✅ Ran `check_system.bat` (Windows) or verified prerequisites
+- ✅ Ran startup script (`start_windows.bat`, `start_linux.sh`, or `start_mac.sh`)
+- ✅ Started Flask manually (`python app.py`)
 - ✅ Read relevant troubleshooting section
 - ✅ Checked existing GitHub issues
-- ✅ Reviewed log files
+- ✅ Reviewed log files in `logs/` directory
 - ✅ Tried restarting services
 
 ### **When Asking for Help**
@@ -1744,12 +2087,20 @@ Thank you for choosing DONNA AI for your OSINT research!
 
 ```cmd
 # Windows One-Liner
-git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && cd "starter files" && start_all.bat
+git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && cd "starter files" && start_windows.bat
+# Then manually: python app.py
 ```
 
 ```bash
-# Linux/macOS One-Liner  
-git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt && python python_files/worker.py & python app.py
+# Linux One-Liner  
+git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt && cd "starter files" && chmod +x start_linux.sh && ./start_linux.sh
+# Then manually: python app.py
+```
+
+```bash
+# macOS One-Liner  
+git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt && cd "starter files" && chmod +x start_mac.sh && ./start_mac.sh
+# Then manually: python app.py
 ```
 
 ---

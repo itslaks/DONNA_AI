@@ -32,6 +32,23 @@ This document ensures all endpoints are properly aligned between frontend and ba
 | `API.getPerformanceMetrics()` | `/api/performance/metrics` | GET | Get performance metrics and statistics |
 | `API.clearCache()` | `/api/cache/clear` | POST | Clear all caches |
 
+### Collaboration (WebSocket + REST)
+
+| Frontend Method | Backend Route | Method | Description |
+|----------------|---------------|--------|-------------|
+| `socket.emit('create_shared_session')` | WebSocket | - | Create a shared search session |
+| `socket.emit('join_shared_session')` | WebSocket | - | Join an existing shared session |
+| `socket.emit('add_comment')` | WebSocket | - | Add a comment to a search result |
+| `socket.emit('add_annotation')` | WebSocket | - | Add an annotation to a search result |
+| `fetch('/api/collaboration/session/<id>')` | `/api/collaboration/session/<search_id>` | GET | Get collaboration session information |
+| `fetch('/api/collaboration/share')` | `/api/collaboration/share` | POST | Share a search session |
+
+### AI Actions
+
+| Frontend Method | Backend Route | Method | Description |
+|----------------|---------------|--------|-------------|
+| `fetch('/api/ai-action')` | `/api/ai-action` | POST | Perform AI action on a source (summarize, elaborate, etc.) |
+
 ---
 
 ## Request/Response Formats
@@ -187,6 +204,75 @@ This document ensures all endpoints are properly aligned between frontend and ba
 }
 ```
 
+### GET `/api/collaboration/session/<search_id>`
+
+**Response:**
+```json
+{
+  "search_id": "uuid",
+  "owner_id": "user_id",
+  "query": "...",
+  "created_at": "2024-01-01T00:00:00Z",
+  "participants": ["user_id1", "user_id2"],
+  "is_public": false,
+  "share_token": "token_string"
+}
+```
+
+### POST `/api/collaboration/share`
+
+**Request:**
+```json
+{
+  "search_id": "uuid",
+  "is_public": false
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "session": {
+    "search_id": "uuid",
+    "share_token": "token_string",
+    "is_public": false
+  },
+  "share_token": "token_string"
+}
+```
+
+### POST `/api/ai-action`
+
+**Request:**
+```json
+{
+  "action": "summarize",
+  "source": {
+    "title": "Source Title",
+    "snippet": "Source content...",
+    "url": "https://example.com"
+  },
+  "query": "optional search query"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "result": "AI-generated summary or analysis",
+  "action": "summarize"
+}
+```
+
+**Available Actions:**
+- `summarize` - Summarize content in 2-3 sentences
+- `elaborate` - Provide more details
+- `simplify` - Explain in simple terms
+- `keypoints` - Extract key points
+- `explain` - Explain what the content is about
+
 ---
 
 ## WebSocket Events
@@ -194,8 +280,38 @@ This document ensures all endpoints are properly aligned between frontend and ba
 ### Client → Server
 - `connect` - Establish connection
 - `disconnect` - Close connection
+- `join_search_room` - Join search-specific room for progress updates
+  ```json
+  { "search_id": "uuid" }
+  ```
+- `leave_search_room` - Leave search room
+- `create_shared_session` - Create a shared search session for collaboration
+  ```json
+  { "search_id": "uuid", "query": "..." }
+  ```
+- `join_shared_session` - Join an existing shared session
+  ```json
+  { "search_id": "uuid" }
+  ```
+- `add_comment` - Add a comment to a search result
+  ```json
+  { "search_id": "uuid", "result_id": "id", "comment": "..." }
+  ```
+- `add_annotation` - Add an annotation to a search result
+  ```json
+  { "search_id": "uuid", "result_id": "id", "type": "note", "data": {...} }
+  ```
+- `update_presence` - Update user presence in a session
+  ```json
+  { "search_id": "uuid" }
+  ```
+- `get_comments` - Get comments for a search or result
+  ```json
+  { "search_id": "uuid", "result_id": "id" }
+  ```
 
 ### Server → Client
+- `connection_ack` - Connection confirmation
 - `search_progress` - Real-time search progress updates
   ```json
   {
@@ -211,6 +327,13 @@ This document ensures all endpoints are properly aligned between frontend and ba
     "performance_metrics": {...}
   }
   ```
+- `shared_session_created` - Shared session created
+- `joined_shared_session` - Successfully joined a shared session
+- `user_joined_session` - Another user joined the session
+- `comment_added` - New comment added to a result
+- `annotation_added` - New annotation added to a result
+- `presence_updated` - User presence updated
+- `comments` - Comments for a search or result
 
 ---
 
@@ -224,8 +347,11 @@ This document ensures all endpoints are properly aligned between frontend and ba
 - [x] Cache stats available via API
 - [x] Provider management fully integrated
 - [x] WebSocket events include all necessary data
-- [x] Export functionality working
+- [x] Export functionality working (8 formats: PDF, JSON, Markdown, CSV, XML, HTML, Excel, YAML)
 - [x] History endpoint returns proper format
+- [x] Collaboration endpoints documented and implemented
+- [x] AI action endpoint for source analysis
+- [x] All endpoints validated and tested
 
 ---
 

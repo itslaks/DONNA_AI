@@ -16,6 +16,15 @@ import { initAnalyticsDashboard, refreshAnalytics } from "./analytics-dashboard.
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+// Add clipboard utility
+function copyToClipboard(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    Toast.success(`Copied: ${text.substring(0, 30)}...`);
+  }).catch(err => {
+    Toast.error('Failed to copy to clipboard');
+  });
+}
+
 // ============================================================================
 // APPLICATION STATE
 // ============================================================================
@@ -38,7 +47,7 @@ const UI = {
   shell: $("#app-shell"),
   sidebarItems: $$(".nav-item"),
   headerConnection: $("#header-connection"),
-  sidebarStatusDot: $("#sidebar-status-dot"),
+  sidebarStatusLogo: $("#sidebar-status-logo"),
   sidebarStatusLabel: $("#sidebar-status-label"),
   heroSection: document.querySelector('[data-view-panel="home"]'),
   reportView: $("#report-view"),
@@ -168,6 +177,205 @@ const Toast = {
 window.Toast = Toast;
 
 // ============================================================================
+// KEYBOARD SHORTCUTS MODAL
+// ============================================================================
+
+function showKeyboardShortcutsModal() {
+  // Check if modal already exists
+  let modal = document.getElementById('keyboard-shortcuts-modal');
+  
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'keyboard-shortcuts-modal';
+    modal.style.cssText = `
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(10px);
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: fadeIn 0.3s ease-out;
+    `;
+    
+    const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+    const cmdKey = isMac ? '⌘' : 'Ctrl';
+    
+    modal.innerHTML = `
+      <div style="
+        background: var(--glass-bg);
+        border: 2px solid var(--orange-primary);
+        border-radius: 20px;
+        padding: 40px;
+        max-width: 700px;
+        width: 90%;
+        max-height: 80vh;
+        overflow-y: auto;
+        box-shadow: 0 20px 60px rgba(255, 107, 53, 0.3);
+      ">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px;">
+          <h2 style="font-size: 28px; font-weight: 700; color: var(--orange-primary);">
+            <i class="fa-solid fa-keyboard"></i> Keyboard Shortcuts
+          </h2>
+          <button id="close-shortcuts-modal" style="
+            background: rgba(255, 107, 53, 0.1);
+            border: 1px solid var(--orange-primary);
+            border-radius: 8px;
+            padding: 8px 12px;
+            cursor: pointer;
+            color: var(--orange-primary);
+            font-size: 16px;
+          ">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        
+        <div style="display: grid; gap: 24px;">
+          <div>
+            <h3 style="font-size: 16px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px;">
+              <i class="fa-solid fa-magnifying-glass"></i> Search
+            </h3>
+            <div style="display: grid; gap: 8px;">
+              <div class="shortcut-row"><kbd>${cmdKey} K</kbd><span>Focus search bar</span></div>
+              <div class="shortcut-row"><kbd>${cmdKey} ↵</kbd><span>Submit search</span></div>
+              <div class="shortcut-row"><kbd>${cmdKey} A</kbd><span>Select all text</span></div>
+              <div class="shortcut-row"><kbd>${cmdKey} ⌫</kbd><span>Delete previous word</span></div>
+              <div class="shortcut-row"><kbd>${cmdKey} Del</kbd><span>Clear search</span></div>
+              <div class="shortcut-row"><kbd>Esc</kbd><span>Clear/close search</span></div>
+            </div>
+          </div>
+          
+          <div>
+            <h3 style="font-size: 16px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px;">
+              <i class="fa-solid fa-file-lines"></i> Reports
+            </h3>
+            <div style="display: grid; gap: 8px;">
+              <div class="shortcut-row"><kbd>${cmdKey} E</kbd><span>Export current report</span></div>
+              <div class="shortcut-row"><kbd>${cmdKey} S</kbd><span>Save/bookmark report</span></div>
+              <div class="shortcut-row"><kbd>${cmdKey} R</kbd><span>Rerun search</span></div>
+            </div>
+          </div>
+          
+          <div>
+            <h3 style="font-size: 16px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px;">
+              <i class="fa-solid fa-compass"></i> Navigation
+            </h3>
+            <div style="display: grid; gap: 8px;">
+              <div class="shortcut-row"><kbd>Alt 1</kbd><span>Go to Home</span></div>
+              <div class="shortcut-row"><kbd>Alt 2</kbd><span>Go to Search</span></div>
+              <div class="shortcut-row"><kbd>Alt 3</kbd><span>Go to Reports</span></div>
+              <div class="shortcut-row"><kbd>Alt 4</kbd><span>Go to News</span></div>
+              <div class="shortcut-row"><kbd>Alt 5</kbd><span>Go to Analytics</span></div>
+            </div>
+          </div>
+          
+          <div>
+            <h3 style="font-size: 16px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 1px;">
+              <i class="fa-solid fa-question-circle"></i> Help
+            </h3>
+            <div style="display: grid; gap: 8px;">
+              <div class="shortcut-row"><kbd>${cmdKey} /</kbd><span>Show this dialog</span></div>
+            </div>
+          </div>
+        </div>
+        
+        <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-color); text-align: center; color: var(--text-secondary); font-size: 13px;">
+          <i class="fa-solid fa-lightbulb"></i> Pro tip: Use keyboard shortcuts to navigate faster!
+        </div>
+      </div>
+    `;
+    
+    // Add styles for shortcut rows
+    const style = document.createElement('style');
+    style.textContent = `
+      @keyframes fadeIn {
+        from { opacity: 0; transform: scale(0.95); }
+        to { opacity: 1; transform: scale(1); }
+      }
+      
+      .shortcut-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px 16px;
+        background: rgba(255, 107, 53, 0.05);
+        border-radius: 8px;
+        border: 1px solid rgba(255, 107, 53, 0.1);
+      }
+      
+      .shortcut-row kbd {
+        background: var(--bg-tertiary);
+        border: 1px solid var(--orange-primary);
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--orange-primary);
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        min-width: 80px;
+        text-align: center;
+      }
+      
+      .shortcut-row span {
+        color: var(--text-secondary);
+        font-size: 14px;
+        flex: 1;
+        text-align: right;
+      }
+      
+      #keyboard-shortcuts-modal::-webkit-scrollbar {
+        width: 8px;
+      }
+      
+      #keyboard-shortcuts-modal::-webkit-scrollbar-track {
+        background: var(--bg-tertiary);
+        border-radius: 4px;
+      }
+      
+      #keyboard-shortcuts-modal::-webkit-scrollbar-thumb {
+        background: var(--orange-primary);
+        border-radius: 4px;
+      }
+    `;
+    document.head.appendChild(style);
+    
+    document.body.appendChild(modal);
+    
+    // Close button handler
+    document.getElementById('close-shortcuts-modal').addEventListener('click', () => {
+      modal.style.animation = 'fadeOut 0.3s ease-out';
+      setTimeout(() => modal.remove(), 300);
+    });
+    
+    // Close on backdrop click
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        modal.style.animation = 'fadeOut 0.3s ease-out';
+        setTimeout(() => modal.remove(), 300);
+      }
+    });
+    
+    // Close on Escape
+    const escapeHandler = (e) => {
+      if (e.key === 'Escape') {
+        modal.style.animation = 'fadeOut 0.3s ease-out';
+        setTimeout(() => modal.remove(), 300);
+        document.removeEventListener('keydown', escapeHandler);
+      }
+    };
+    document.addEventListener('keydown', escapeHandler);
+  }
+}
+
+// Export for use in other modules
+window.showKeyboardShortcutsModal = showKeyboardShortcutsModal;
+
+// ============================================================================
 // API CLIENT
 // ============================================================================
 
@@ -198,6 +406,15 @@ const API = {
       }
       return data;
     } catch (err) {
+      // Suppress errors from blocked requests (browser extensions, ad blockers)
+      if (err.message && (
+        err.message.includes('Failed to fetch') && url.includes('amplitude') ||
+        err.message.includes('ERR_BLOCKED_BY_CLIENT') ||
+        err.message.includes('network error')
+      )) {
+        // Silently ignore blocked analytics/tracking requests
+        return null;
+      }
       console.error(`API GET Error [${url}]:`, err);
       throw err;
     }
@@ -229,6 +446,15 @@ const API = {
       }
       return data;
     } catch (err) {
+      // Suppress errors from blocked requests (browser extensions, ad blockers)
+      if (err.message && (
+        err.message.includes('Failed to fetch') && url.includes('amplitude') ||
+        err.message.includes('ERR_BLOCKED_BY_CLIENT') ||
+        err.message.includes('network error')
+      )) {
+        // Silently ignore blocked analytics/tracking requests
+        return null;
+      }
       console.error(`API POST Error [${url}]:`, err);
       throw err;
     }
@@ -323,9 +549,7 @@ function setConnectionStatus(label, color) {
   if (UI.headerConnection) {
     UI.headerConnection.textContent = `WebSocket: ${label}`;
   }
-  if (UI.sidebarStatusDot) {
-    UI.sidebarStatusDot.style.backgroundColor = color;
-  }
+  // Logo doesn't need color change, status is shown via text
   if (UI.sidebarStatusLabel) {
     UI.sidebarStatusLabel.textContent = label;
   }
@@ -722,9 +946,55 @@ async function loadSearchResult(searchId) {
     
   } catch (err) {
     console.error("❌ Failed to load search result:", err);
-    Toast.error(err.message || "Failed to load report");
+    
+    // Enhanced error handling with user-friendly messages
+    let errorMessage = "Failed to load report";
+    if (err.message) {
+      if (err.message.includes("404") || err.message.includes("not found")) {
+        errorMessage = "Search result not found. It may have expired or been deleted.";
+      } else if (err.message.includes("500") || err.message.includes("server error")) {
+        errorMessage = "Server error occurred. Please try again later.";
+      } else if (err.message.includes("network") || err.message.includes("fetch")) {
+        errorMessage = "Network error. Please check your connection and try again.";
+      } else {
+        errorMessage = err.message;
+      }
+    }
+    
+    Toast.error(errorMessage);
     clearSearchStatus();
+    
+    // Show error in UI
+    const reportPrimary = document.getElementById('report-primary');
+    const reportSecondary = document.getElementById('report-secondary');
+    if (reportPrimary && reportSecondary) {
+      reportPrimary.innerHTML = `
+        <div style="padding: 40px; text-align: center; background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px;">
+          <div style="font-size: 48px; color: var(--error); margin-bottom: 16px;">
+            <i class="fa-solid fa-exclamation-triangle"></i>
+          </div>
+          <h2 style="color: var(--text-primary); margin-bottom: 12px;">Error Loading Report</h2>
+          <p style="color: var(--text-secondary); margin-bottom: 24px;">${errorMessage}</p>
+          <button onclick="location.reload()" class="primary-button" style="padding: 12px 24px;">
+            <i class="fa-solid fa-refresh"></i> Retry
+          </button>
+        </div>
+      `;
+      reportSecondary.innerHTML = '';
+    }
   }
+}
+
+// Update report meta label with better spacing
+if (UI.reportMetaLabel) {
+  UI.reportMetaLabel.style.cssText = `
+    font-size: 13px; 
+    color: var(--text-muted);
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+  `;
 }
 
 // ============================================================================
@@ -1022,6 +1292,80 @@ function wireSearchControls() {
   // Search form submission
   UI.searchForm?.addEventListener("submit", handleSearchSubmit);
 
+  // Enhanced search input keyboard handling
+  if (UI.searchInput) {
+    // Ctrl/Cmd + A - Select all text
+    UI.searchInput.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+        // Let default behavior happen (select all)
+        return;
+      }
+      
+      // Delete - Clear search completely
+      if (e.key === 'Delete' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        UI.searchInput.value = '';
+        Toast.info('Search cleared', 1500);
+      }
+      
+      // Ctrl/Cmd + Backspace - Delete word
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Backspace') {
+        e.preventDefault();
+        const cursorPos = UI.searchInput.selectionStart;
+        const text = UI.searchInput.value;
+        const beforeCursor = text.substring(0, cursorPos);
+        const afterCursor = text.substring(cursorPos);
+        
+        // Find last word boundary
+        const lastSpace = beforeCursor.trimEnd().lastIndexOf(' ');
+        const newText = beforeCursor.substring(0, lastSpace + 1) + afterCursor;
+        
+        UI.searchInput.value = newText;
+        UI.searchInput.setSelectionRange(lastSpace + 1, lastSpace + 1);
+      }
+      
+      // Ctrl/Cmd + Z - Undo (browser default)
+      // Ctrl/Cmd + Y - Redo (browser default)
+      
+      // Ctrl/Cmd + X - Cut (browser default)
+      // Ctrl/Cmd + C - Copy (browser default)
+      // Ctrl/Cmd + V - Paste (browser default)
+      
+      // Arrow keys with Ctrl/Cmd - Jump to start/end
+      if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        UI.searchInput.setSelectionRange(0, 0);
+      }
+      
+      if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowRight') {
+        e.preventDefault();
+        const len = UI.searchInput.value.length;
+        UI.searchInput.setSelectionRange(len, len);
+      }
+      
+      // Enter - Submit search
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        UI.searchForm?.dispatchEvent(new Event('submit'));
+      }
+    });
+    
+    // Real-time character counter (optional)
+    UI.searchInput.addEventListener('input', (e) => {
+      const length = e.target.value.length;
+      if (length > 200) {
+        Toast.warning('Search query is very long', 2000);
+      }
+    });
+    
+    // Show hint on focus
+    UI.searchInput.addEventListener('focus', () => {
+      if (!UI.searchInput.value) {
+        Toast.info('💡 Tip: Press ⌘↵ to search quickly', 2500);
+      }
+    });
+  }
+
   // Search mode buttons (Dark Web / Surface Web / Both)
   UI.searchModeButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1092,6 +1436,14 @@ function wireToolbar() {
     ThemeManager.toggle(document.body);
     Toast.info("Theme toggled");
   });
+
+  // Keyboard shortcuts button
+  const keyboardShortcutsBtn = document.getElementById('keyboard-shortcuts-btn');
+  if (keyboardShortcutsBtn) {
+    keyboardShortcutsBtn.addEventListener('click', () => {
+      showKeyboardShortcutsModal();
+    });
+  }
 
   // Provider mode toggle (Cloud LLM / Local LLM)
   if (UI.providerToggle) {
@@ -1620,6 +1972,87 @@ async function init() {
   
   // Initialize keyboard shortcuts
   initKeyboardShortcuts();
+  
+  // Add comprehensive keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    // Ctrl/Cmd + K - Quick search (focus search bar)
+    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      e.preventDefault();
+      switchView('home');
+      UI.searchInput?.focus();
+      UI.searchInput?.select(); // Select all text for easy replacement
+      Toast.info('Quick search activated (⌘K)', 2000);
+    }
+    
+    // Ctrl/Cmd + / - Show keyboard shortcuts help
+    if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+      e.preventDefault();
+      showKeyboardShortcutsModal();
+    }
+    
+    // Escape - Clear search or close modals
+    if (e.key === 'Escape') {
+      if (state.activeView === 'search') {
+        switchView('home');
+      } else if (UI.searchInput === document.activeElement) {
+        UI.searchInput.blur();
+      }
+      // Close export menu if open
+      UI.exportMenu?.classList.add('hidden');
+    }
+    
+    // Ctrl/Cmd + Enter - Submit search from anywhere
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      if (state.activeView === 'home' && UI.searchInput?.value.trim()) {
+        e.preventDefault();
+        UI.searchForm?.dispatchEvent(new Event('submit'));
+      }
+    }
+    
+    // Ctrl/Cmd + B - Toggle sidebar (future feature)
+    if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
+      e.preventDefault();
+      Toast.info('Sidebar toggle coming soon');
+    }
+    
+    // Ctrl/Cmd + E - Export current report
+    if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
+      if (state.activeView === 'search' && state.latestResult) {
+        e.preventDefault();
+        UI.reportExportButton?.click();
+        Toast.info('Export menu opened (⌘E)');
+      }
+    }
+    
+    // Ctrl/Cmd + S - Save/bookmark report
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      if (state.activeView === 'search') {
+        e.preventDefault();
+        UI.reportSave?.click();
+      }
+    }
+    
+    // Ctrl/Cmd + R - Rerun search
+    if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
+      if (state.activeView === 'search' && state.latestResult) {
+        e.preventDefault();
+        UI.reportRerun?.click();
+      }
+    }
+    
+    // Alt + 1-5 - Quick navigation
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      const num = parseInt(e.key);
+      if (num >= 1 && num <= 5) {
+        e.preventDefault();
+        const views = ['home', 'search', 'reports', 'news', 'analytics'];
+        if (views[num - 1]) {
+          switchView(views[num - 1]);
+          Toast.info(`Switched to ${views[num - 1]}`, 1500);
+        }
+      }
+    }
+  });
   
   // Wire up event listeners
   wireNav();

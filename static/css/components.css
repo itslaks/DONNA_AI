@@ -104,8 +104,6 @@
     border-radius: 12px;
     object-fit: cover;
     position: relative;
-    filter: drop-shadow(0 0 20px rgba(255, 107, 53, 0.6));
-    animation: logoFloat 3s ease-in-out infinite;
   }
   
   @keyframes logoFloat {
@@ -207,6 +205,14 @@
     background: var(--accent);
     box-shadow: 0 0 15px var(--accent);
     animation: statusPulse 2s ease-in-out infinite;
+  }
+
+  .status-logo {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
   }
   
   @keyframes statusPulse {

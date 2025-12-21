@@ -31,7 +31,9 @@ const analyticsState = {
     highRelevanceCount: 0,
     sources: []
   },
-  updateInterval: null
+  updateInterval: null,
+  updatePending: false,
+  lastUpdateTime: 0
 };
 
 /**
@@ -175,7 +177,7 @@ function createAnalyticsPanel() {
 }
 
 /**
- * Update analytics with new data
+ * Update analytics with new data (throttled for performance)
  */
 export function updateRealtimeAnalytics(data) {
   const {
@@ -206,14 +208,34 @@ export function updateRealtimeAnalytics(data) {
     }
   }
 
-  // Update UI
-  updateAnalyticsUI();
-  updateRelevanceChart();
-  updateTopSources();
+  // Throttle UI updates to reduce lag (max 10 updates per second)
+  const now = Date.now();
+  if (now - analyticsState.lastUpdateTime < 100) {
+    if (!analyticsState.updatePending) {
+      analyticsState.updatePending = true;
+      setTimeout(() => {
+        analyticsState.updatePending = false;
+        analyticsState.lastUpdateTime = Date.now();
+        requestAnimationFrame(() => {
+          updateAnalyticsUI();
+          updateRelevanceChart();
+          updateTopSources();
+        });
+      }, 100);
+    }
+    return;
+  }
+
+  analyticsState.lastUpdateTime = now;
+  requestAnimationFrame(() => {
+    updateAnalyticsUI();
+    updateRelevanceChart();
+    updateTopSources();
+  });
 }
 
 /**
- * Update analytics UI elements
+ * Update analytics UI elements with improved formatting
  */
 function updateAnalyticsUI() {
   const metrics = analyticsState.metrics;
@@ -223,15 +245,30 @@ function updateAnalyticsUI() {
   const entitiesEl = document.getElementById('metric-entities');
   const relevanceEl = document.getElementById('metric-relevance');
   
-  if (resultsEl) resultsEl.textContent = metrics.resultsFound.toLocaleString();
-  if (scrapedEl) scrapedEl.textContent = `${metrics.sourcesScraped} / ${metrics.totalSources || metrics.sourcesScraped}`;
-  if (entitiesEl) entitiesEl.textContent = metrics.entitiesExtracted.toLocaleString();
+  // Format numbers with better readability
+  if (resultsEl) {
+    const value = metrics.resultsFound;
+    resultsEl.textContent = value >= 1000 ? `${(value / 1000).toFixed(1)}K` : value.toLocaleString();
+  }
+  
+  if (scrapedEl) {
+    const scraped = metrics.sourcesScraped;
+    const total = metrics.totalSources || scraped;
+    scrapedEl.textContent = `${scraped.toLocaleString()} / ${total.toLocaleString()}`;
+  }
+  
+  if (entitiesEl) {
+    const value = metrics.entitiesExtracted;
+    entitiesEl.textContent = value >= 1000 ? `${(value / 1000).toFixed(1)}K` : value.toLocaleString();
+  }
+  
   if (relevanceEl) {
-    relevanceEl.textContent = metrics.avgRelevanceScore.toFixed(2);
+    const score = metrics.avgRelevanceScore;
+    relevanceEl.textContent = score > 0 ? score.toFixed(2) : '0.00';
     // Color code based on score
-    if (metrics.avgRelevanceScore >= 0.7) {
+    if (score >= 0.7) {
       relevanceEl.style.color = 'var(--success)';
-    } else if (metrics.avgRelevanceScore >= 0.4) {
+    } else if (score >= 0.4) {
       relevanceEl.style.color = 'var(--orange-primary)';
     } else {
       relevanceEl.style.color = 'var(--error)';
@@ -291,19 +328,25 @@ function updateTopSources() {
     return;
   }
   
-  listEl.innerHTML = topSources.map((source, index) => {
+  // Use DocumentFragment for better performance
+  const fragment = document.createDocumentFragment();
+  const tempDiv = document.createElement('div');
+  
+  topSources.forEach((source, index) => {
     const score = source.relevance_score || 0;
     const scoreColor = score >= 0.7 ? 'var(--success)' : 
                       score >= 0.4 ? 'var(--orange-primary)' : 
                       'var(--error)';
     const scorePercent = (score * 100).toFixed(0);
+    const title = (source.title || source.link || 'Untitled').substring(0, 60);
+    const url = (source.link || '').substring(0, 80);
     
-    return `
+    tempDiv.innerHTML = `
       <div class="source-item">
         <div class="source-rank">#${index + 1}</div>
         <div class="source-info">
-          <div class="source-title">${(source.title || source.link || 'Untitled').substring(0, 60)}</div>
-          <div class="source-url">${(source.link || '').substring(0, 80)}</div>
+          <div class="source-title" title="${title}">${title}</div>
+          <div class="source-url" title="${url}">${url}</div>
         </div>
         <div class="source-score">
           <div class="score-value" style="color: ${scoreColor};">${scorePercent}%</div>
@@ -313,7 +356,11 @@ function updateTopSources() {
         </div>
       </div>
     `;
-  }).join('');
+    fragment.appendChild(tempDiv.firstElementChild);
+  });
+  
+  listEl.innerHTML = '';
+  listEl.appendChild(fragment);
 }
 
 /**
@@ -348,6 +395,9 @@ function setupAnalyticsStyles() {
       border-radius: 16px;
       padding: 24px;
       animation: slideDown 0.3s ease-out;
+      max-width: 100%;
+      box-sizing: border-box;
+      will-change: transform;
     }
     
     @keyframes slideDown {
@@ -396,6 +446,9 @@ function setupAnalyticsStyles() {
     .analytics-content {
       transition: all 0.3s ease;
       overflow: hidden;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
     }
     
     .analytics-content.collapsed {
@@ -405,9 +458,22 @@ function setupAnalyticsStyles() {
     
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
       gap: 16px;
       margin-bottom: 24px;
+      max-width: 100%;
+    }
+    
+    @media (max-width: 768px) {
+      .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    
+    @media (max-width: 480px) {
+      .metrics-grid {
+        grid-template-columns: 1fr;
+      }
     }
     
     .metric-card {
@@ -418,7 +484,9 @@ function setupAnalyticsStyles() {
       display: flex;
       align-items: center;
       gap: 12px;
-      transition: all 0.3s;
+      transition: all 0.2s ease;
+      min-width: 0;
+      overflow: hidden;
     }
     
     .metric-card:hover {
@@ -453,15 +521,38 @@ function setupAnalyticsStyles() {
       font-size: 24px;
       font-weight: 700;
       color: var(--text-primary);
+      line-height: 1.2;
+      word-break: break-word;
     }
     
-    .relevance-chart-container,
+    .relevance-chart-container {
+      background: rgba(17, 24, 39, 0.5);
+      border: 1px solid var(--glass-border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    
     .top-sources-container {
       background: rgba(17, 24, 39, 0.5);
       border: 1px solid var(--glass-border);
       border-radius: 12px;
       padding: 20px;
       margin-bottom: 20px;
+      max-width: 100%;
+      width: 100%;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .sources-list {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
     
     .relevance-chart-container h4,
@@ -486,6 +577,14 @@ function setupAnalyticsStyles() {
       grid-template-columns: 120px 1fr 60px;
       gap: 12px;
       align-items: center;
+      min-width: 0;
+    }
+    
+    @media (max-width: 600px) {
+      .relevance-bar-group {
+        grid-template-columns: 100px 1fr 50px;
+        gap: 8px;
+      }
     }
     
     .relevance-label {
@@ -503,8 +602,9 @@ function setupAnalyticsStyles() {
     
     .relevance-fill {
       height: 100%;
-      transition: width 0.5s ease;
+      transition: width 0.3s ease;
       border-radius: 12px;
+      will-change: width;
     }
     
     .relevance-count {
@@ -512,12 +612,6 @@ function setupAnalyticsStyles() {
       font-weight: 600;
       color: var(--text-primary);
       text-align: right;
-    }
-    
-    .sources-list {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
     }
     
     .source-item {
@@ -529,7 +623,16 @@ function setupAnalyticsStyles() {
       background: rgba(255, 255, 255, 0.03);
       border-radius: 8px;
       border: 1px solid var(--glass-border);
-      transition: all 0.3s;
+      transition: all 0.2s ease;
+      min-width: 0;
+    }
+    
+    @media (max-width: 768px) {
+      .source-item {
+        grid-template-columns: 35px 1fr 100px;
+        gap: 12px;
+        padding: 10px;
+      }
     }
     
     .source-item:hover {
@@ -563,6 +666,7 @@ function setupAnalyticsStyles() {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      min-width: 0;
     }
     
     .source-url {
@@ -571,6 +675,7 @@ function setupAnalyticsStyles() {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      min-width: 0;
     }
     
     .source-score {
@@ -595,7 +700,8 @@ function setupAnalyticsStyles() {
     
     .score-fill {
       height: 100%;
-      transition: width 0.5s ease;
+      transition: width 0.3s ease;
+      will-change: width;
     }
     
     .no-sources {

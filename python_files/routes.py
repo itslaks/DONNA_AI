@@ -2,11 +2,14 @@
 routes.py
 API routes for DONNA AI.
 Handles search initiation, status polling, history, and exports.
+Production-grade with comprehensive error handling and validation.
 """
 
 from flask import Blueprint, jsonify, request, session, current_app, send_file
 from datetime import datetime
 import uuid
+import logging
+from functools import wraps
 
 # Import from your modules
 from python_files.exporter import (
@@ -14,27 +17,81 @@ from python_files.exporter import (
     export_xml, export_html, export_excel, export_yaml
 ) 
 from python_files.models import get_search, list_searches
+from python_files.validators import (
+    validate_search_query, validate_search_mode, validate_search_id,
+    validate_export_format, validate_limit, validate_ai_action,
+    ValidationError
+)
 
 from app import record_search_in_session, update_search_status_in_session
 
+logger = logging.getLogger(__name__)
 
 api_bp = Blueprint("api", __name__)
 
+
+def handle_errors(f):
+    """Decorator for comprehensive error handling."""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        try:
+            return f(*args, **kwargs)
+        except ValidationError as e:
+            logger.warning(f"Validation error in {f.__name__}: {e}")
+            return jsonify({'error': str(e), 'type': 'validation_error'}), 400
+        except ValueError as e:
+            logger.warning(f"Value error in {f.__name__}: {e}")
+            return jsonify({'error': str(e), 'type': 'value_error'}), 400
+        except KeyError as e:
+            logger.warning(f"Missing key in {f.__name__}: {e}")
+            return jsonify({'error': f'Missing required field: {e}', 'type': 'missing_field'}), 400
+        except Exception as e:
+            logger.error(f"Unexpected error in {f.__name__}: {e}", exc_info=True)
+            return jsonify({
+                'error': 'An internal error occurred',
+                'type': 'internal_error',
+                'message': str(e) if current_app.config.get('DEBUG') else 'Please try again later'
+            }), 500
+    return decorated_function
+
 @api_bp.route("/search", methods=["POST"])
+@handle_errors
 def search():
+    """Initiate a new search with comprehensive validation."""
     import threading
     from python_files.tasks import search_task
 
+    # Validate request
+    if not request.is_json:
+        raise ValidationError("Request must be JSON")
+    
     data = request.get_json()
-    query = data.get("query")
-    mode = data.get("mode")
+    if not data:
+        raise ValidationError("Request body cannot be empty")
+    
+    # Validate and sanitize inputs
+    query = validate_search_query(data.get("query", ""))
+    mode = validate_search_mode(data.get("mode", "both"))
     advanced = data.get("advanced", {})
+    
+    # Validate advanced parameters
+    if not isinstance(advanced, dict):
+        raise ValidationError("Advanced parameters must be a dictionary")
+    
+    # Limit advanced parameters
+    max_workers = min(int(advanced.get("max_workers", 16)), 32)
+    dark_limit = min(int(advanced.get("dark_limit", 25)), 100)
+    surface_limit = min(int(advanced.get("surface_limit", 40)), 200)
+    
+    advanced = {
+        "max_workers": max_workers,
+        "dark_limit": dark_limit,
+        "surface_limit": surface_limit,
+        "provider_mode": session.get("provider_mode", "cloud")
+    }
 
-    provider_mode = session.get("provider_mode", "cloud")
-    advanced["provider_mode"] = provider_mode
-
-    current_app.logger.info(
-        f"Starting search: query='{query}', mode={mode}, provider={provider_mode}"
+    logger.info(
+        f"Starting search: query='{query[:50]}...', mode={mode}, provider={advanced['provider_mode']}"
     )
 
     search_id = str(uuid.uuid4())
@@ -42,7 +99,7 @@ def search():
     try:
         record_search_in_session(query, mode, search_id, "queued")
     except Exception as e:
-        current_app.logger.warning(f"Failed to record search in session: {e}")
+        logger.warning(f"Failed to record search in session: {e}")
 
     # 👇 CAPTURE REAL APP OBJECT
     app = current_app._get_current_object()
@@ -59,9 +116,7 @@ def search():
                 if 'socketio' not in app.extensions:
                     app.extensions['socketio'] = app_socketio
                 
-                app.logger.info(
-                    f"Background thread started for search: {search_id}"
-                )
+                logger.info(f"Background thread started for search: {search_id}")
                 search_task(
                     query=query,
                     mode=mode,
@@ -69,35 +124,53 @@ def search():
                     search_id=search_id,
                 )
             except Exception as e:
-                app.logger.error(
-                    f"Search thread failed: {e}", exc_info=True
-                )
+                logger.error(f"Search thread failed: {e}", exc_info=True)
+                # Update search status to failed
+                try:
+                    from python_files.models import get_search, save_search
+                    record = get_search(search_id)
+                    if record:
+                        record.status = 'failed'
+                        record.error = str(e)[:500]  # Limit error message length
+                        save_search(record)
+                except:
+                    pass
 
     # Start background thread
     thread = threading.Thread(
         target=run_search_async,
-        daemon=True
+        daemon=True,
+        name=f"search-{search_id[:8]}"
     )
     thread.start()
 
     return jsonify({
         "job_id": search_id,
         "search_id": search_id,
-        "status": "queued"
+        "status": "queued",
+        "message": "Search queued successfully"
     }), 202
 
 
 @api_bp.route('/search/<search_id>/status', methods=['GET'])
+@handle_errors
 def get_search_status(search_id):
-    """Get current status of a search."""
+    """Get current status of a search with validation."""
+    # Validate search ID format
+    search_id = validate_search_id(search_id)
+    
     try:
         from python_files.tasks import get_search_status as get_task_status
         from python_files.models import get_search
         
-        current_app.logger.debug(f"Getting search status for: {search_id}")
+        logger.debug(f"Getting search status for: {search_id}")
         
         # First try to get from tasks
-        status_info = get_task_status(search_id)
+        status_info = None
+        try:
+            status_info = get_task_status(search_id)
+        except Exception as e:
+            logger.debug(f"Could not get status from tasks: {e}")
         
         # If not found or incomplete, try to get from models
         if not status_info:
@@ -107,78 +180,88 @@ def get_search_status(search_id):
                     'search_id': record.id,
                     'query': record.query,
                     'mode': record.mode,
-                    'status': record.status,
+                    'status': record.status or 'queued',
                     'created_at': record.created_at.isoformat() + 'Z',
                 }
                 if record.completed_at:
                     status_info['completed_at'] = record.completed_at.isoformat() + 'Z'
                 if record.error:
-                    status_info['error'] = record.error
+                    status_info['error'] = record.error[:500]  # Limit error length
                 if record.result:
                     status_info['result'] = record.result
             else:
-                current_app.logger.warning(f"Search not found: {search_id}")
-                return jsonify({'error': 'Search not found'}), 404
+                logger.warning(f"Search not found: {search_id}")
+                return jsonify({'error': 'Search not found', 'search_id': search_id}), 404
         else:
             # If we got status from tasks, also check models for result
-            record = get_search(search_id)
-            if record:
-                # Update status from record if more recent
-                if record.status:
-                    status_info['status'] = record.status
-                if record.completed_at:
-                    status_info['completed_at'] = record.completed_at.isoformat() + 'Z'
-                if record.error:
-                    status_info['error'] = record.error
-                # Always include result if available
-                if record.result:
-                    status_info['result'] = record.result
+            try:
+                record = get_search(search_id)
+                if record:
+                    # Update status from record if more recent
+                    if record.status:
+                        status_info['status'] = record.status
+                    if record.completed_at:
+                        status_info['completed_at'] = record.completed_at.isoformat() + 'Z'
+                    if record.error:
+                        status_info['error'] = record.error[:500]
+                    # Always include result if available
+                    if record.result:
+                        status_info['result'] = record.result
+            except Exception as e:
+                logger.debug(f"Could not merge model data: {e}")
         
         # Final check: if status is completed but no result, try to get it
         if status_info.get('status') == 'completed' and 'result' not in status_info:
-            record = get_search(search_id)
-            if record and record.result:
-                status_info['result'] = record.result
-                current_app.logger.info(f"Added result to status for completed search: {search_id}")
+            try:
+                record = get_search(search_id)
+                if record and record.result:
+                    status_info['result'] = record.result
+                    logger.info(f"Added result to status for completed search: {search_id}")
+            except Exception as e:
+                logger.debug(f"Could not fetch result: {e}")
         
         # Include performance metrics if available in result
         if status_info.get('result') and isinstance(status_info['result'], dict):
             if 'performance_metrics' in status_info['result']:
                 status_info['performance_metrics'] = status_info['result'].get('performance_metrics')
         
-        current_app.logger.debug(
+        logger.debug(
             f"Returning status for {search_id}: "
             f"status={status_info.get('status')}, "
-            f"has_result={bool(status_info.get('result'))}, "
-            f"result_keys={list(status_info.get('result', {}).keys()) if status_info.get('result') else []}"
+            f"has_result={bool(status_info.get('result'))}"
         )
         return jsonify(status_info)
         
     except Exception as e:
-        current_app.logger.error(f"Error getting search status: {e}", exc_info=True)
-        return jsonify({'error': str(e)}), 500
+        logger.error(f"Error getting search status: {e}", exc_info=True)
+        raise
 
 
 @api_bp.route('/search/history', methods=['GET'])
+@handle_errors
 def get_search_history():
-    """Get recent search history."""
+    """Get recent search history with validation."""
+    limit = validate_limit(request.args.get('limit', 50, type=int), max_limit=100, default=50)
+    
     try:
-        limit = request.args.get('limit', 50, type=int)
         records = list_searches(limit)
         
         return jsonify({
             'items': [r.to_dict() for r in records],
-            'total': len(records)
+            'total': len(records),
+            'limit': limit
         })
         
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        logger.error(f"Error getting search history: {e}", exc_info=True)
+        raise
 
 
 @api_bp.route('/export', methods=['POST'])
+@handle_errors
 def export_report():
     """
-    Export a report in various formats.
+    Export a report in various formats with validation.
     
     Payload:
     {
@@ -187,16 +270,25 @@ def export_report():
         "table": [...]
     }
     """
+    if not request.is_json:
+        raise ValidationError("Request must be JSON")
+    
+    data = request.json or {}
+    format_type = validate_export_format(data.get('format', 'json'))
+    report = data.get('report', {})
+    table = data.get('table', [])
+    
+    if not report:
+        raise ValidationError('Report data is required')
+    
+    if not isinstance(report, dict):
+        raise ValidationError('Report must be a dictionary')
+    
+    if not isinstance(table, list):
+        raise ValidationError('Table must be a list')
+    
+    # Generate export based on format
     try:
-        data = request.json
-        format_type = data.get('format', 'json').lower()
-        report = data.get('report', {})
-        table = data.get('table', [])
-        
-        if not report:
-            return jsonify({'error': 'Report data required'}), 400
-        
-        # Generate export based on format
         if format_type == 'pdf':
             buf = export_pdf(report.get('query', 'Report'), report)
             mimetype = 'application/pdf'
@@ -239,59 +331,56 @@ def export_report():
             as_attachment=True,
             download_name=filename
         )
-        
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        logger.error(f"Error exporting report: {e}", exc_info=True)
+        raise
 
 
 @api_bp.route('/providers', methods=['GET'])
+@handle_errors
 def get_providers():
     """Get current AI provider configuration."""
-    try:
-        from python_files.config import Config
-        
-        active_mode = session.get('provider_mode', Config.AI_PROVIDER_MODE)
-        
-        return jsonify({
-            'active_mode': active_mode,
-            'available_modes': ['cloud', 'local'],
-            'gemini_configured': bool(Config.GEMINI_API_KEY),
-            'ollama_configured': bool(Config.OLLAMA_ENDPOINT)
-        })
-        
-    except Exception as e:
-        current_app.logger.error(f"Error getting providers: {e}")
-        return jsonify({'error': str(e)}), 500
+    from python_files.config import Config
+    
+    active_mode = session.get('provider_mode', Config.AI_PROVIDER_MODE)
+    
+    return jsonify({
+        'active_mode': active_mode,
+        'available_modes': ['cloud', 'local'],
+        'gemini_configured': bool(Config.GEMINI_API_KEY),
+        'ollama_configured': bool(Config.OLLAMA_ENDPOINT),
+        'ollama_endpoint': Config.OLLAMA_ENDPOINT if hasattr(Config, 'OLLAMA_ENDPOINT') else None
+    })
 
 
 @api_bp.route('/providers/select', methods=['POST'])
+@handle_errors
 def select_provider():
-    """Change active AI provider mode."""
-    try:
-        data = request.json or {}
-        mode = data.get('provider_mode', 'cloud')
-        
-        if mode not in ['cloud', 'local']:
-            return jsonify({'error': 'Invalid provider mode. Must be "cloud" or "local"'}), 400
-        
-        # Store in session
-        session['provider_mode'] = mode
-        session.modified = True
-        
-        current_app.logger.info(f"Provider mode changed to: {mode}")
-        
-        return jsonify({
-            'success': True,
-            'active_mode': mode,
-            'message': f'Switched to {mode} mode'
-        })
-        
-    except Exception as e:
-        current_app.logger.error(f"Error selecting provider: {e}")
-        return jsonify({'error': str(e)}), 500
+    """Change active AI provider mode with validation."""
+    if not request.is_json:
+        raise ValidationError("Request must be JSON")
+    
+    data = request.json or {}
+    mode = data.get('provider_mode', 'cloud')
+    
+    if mode not in ['cloud', 'local']:
+        raise ValidationError('Invalid provider mode. Must be "cloud" or "local"')
+    
+    # Store in session
+    session['provider_mode'] = mode
+    session.modified = True
+    
+    logger.info(f"Provider mode changed to: {mode}")
+    
+    return jsonify({
+        'success': True,
+        'active_mode': mode,
+        'message': f'Switched to {mode} mode'
+    })
 
 
 @api_bp.route('/performance/metrics', methods=['GET'])
+@handle_errors
 def get_performance_metrics():
     """Get performance metrics and statistics."""
     try:
@@ -299,8 +388,8 @@ def get_performance_metrics():
         from python_files.cache_manager import get_cache_stats
         
         perf_monitor = get_performance_monitor()
-        stats = perf_monitor.get_stats()
-        recent_metrics = perf_monitor.get_recent_metrics(limit=50)
+        stats = perf_monitor.get_stats() if perf_monitor else {}
+        recent_metrics = perf_monitor.get_recent_metrics(limit=50) if perf_monitor else []
         cache_stats = get_cache_stats()
         
         return jsonify({
@@ -311,57 +400,70 @@ def get_performance_metrics():
         })
         
     except Exception as e:
-        current_app.logger.error(f"Error getting performance metrics: {e}", exc_info=True)
-        return jsonify({'error': str(e)}), 500
+        logger.error(f"Error getting performance metrics: {e}", exc_info=True)
+        # Return empty metrics instead of failing
+        return jsonify({
+            'success': True,
+            'performance_stats': {},
+            'recent_metrics': [],
+            'cache_stats': {},
+            'error': 'Metrics temporarily unavailable'
+        })
 
 
 @api_bp.route('/cache/clear', methods=['POST'])
+@handle_errors
 def clear_cache():
     """Clear all caches."""
     try:
         from python_files.cache_manager import clear_all_caches
         clear_all_caches()
+        logger.info("Cache cleared successfully")
         return jsonify({
             'success': True,
             'message': 'All caches cleared'
         })
     except Exception as e:
-        current_app.logger.error(f"Error clearing cache: {e}", exc_info=True)
-        return jsonify({'error': str(e)}), 500
+        logger.error(f"Error clearing cache: {e}", exc_info=True)
+        raise
 
 
 @api_bp.route('/collaboration/session/<search_id>', methods=['GET'])
+@handle_errors
 def get_collaboration_session(search_id):
-    """Get collaboration session information."""
+    """Get collaboration session information with validation."""
+    search_id = validate_search_id(search_id)
+    
+    from python_files.config import Config
+    if not Config.ENABLE_COLLABORATION:
+        return jsonify({'error': 'Collaboration is disabled'}), 403
+    
     try:
-        from python_files.config import Config
-        if not Config.ENABLE_COLLABORATION:
-            return jsonify({'error': 'Collaboration is disabled'}), 403
-        
         from python_files.collaboration import get_collaboration_manager
         collab = get_collaboration_manager()
         summary = collab.get_session_summary(search_id)
         return jsonify(summary)
     except Exception as e:
-        current_app.logger.error(f"Error getting collaboration session: {e}", exc_info=True)
-        return jsonify({'error': str(e)}), 500
+        logger.error(f"Error getting collaboration session: {e}", exc_info=True)
+        raise
 
 
 @api_bp.route('/collaboration/share', methods=['POST'])
+@handle_errors
 def share_search():
-    """Share a search session."""
+    """Share a search session with validation."""
+    if not request.is_json:
+        raise ValidationError("Request must be JSON")
+    
+    from python_files.config import Config
+    if not Config.ENABLE_COLLABORATION:
+        return jsonify({'error': 'Collaboration is disabled'}), 403
+    
+    data = request.json or {}
+    search_id = validate_search_id(data.get('search_id', ''))
+    is_public = bool(data.get('is_public', False))
+    
     try:
-        from python_files.config import Config
-        if not Config.ENABLE_COLLABORATION:
-            return jsonify({'error': 'Collaboration is disabled'}), 403
-        
-        data = request.json or {}
-        search_id = data.get('search_id')
-        is_public = data.get('is_public', False)
-        
-        if not search_id:
-            return jsonify({'error': 'search_id is required'}), 400
-        
         from python_files.collaboration import get_collaboration_manager
         collab = get_collaboration_manager()
         session_data = collab.share_search(search_id, is_public)
@@ -372,5 +474,68 @@ def share_search():
             'share_token': session_data.get('share_token') if is_public else None
         })
     except Exception as e:
-        current_app.logger.error(f"Error sharing search: {e}", exc_info=True)
-        return jsonify({'error': str(e)}), 500
+        logger.error(f"Error sharing search: {e}", exc_info=True)
+        raise
+
+
+@api_bp.route('/ai-action', methods=['POST'])
+@handle_errors
+def ai_action():
+    """Perform AI action on a source with comprehensive validation."""
+    if not request.is_json:
+        raise ValidationError("Request must be JSON")
+    
+    from python_files.config import Config
+    from python_files.ai_provider import generate_text
+    
+    data = request.json or {}
+    source = data.get('source', {})
+    query = data.get('query', '')
+    
+    # Validate action and source
+    action, validated_source = validate_ai_action(data.get('action', 'summarize'), source)
+    
+    title = validated_source.get('title', '')
+    snippet = validated_source.get('snippet', '')
+    url = validated_source.get('url', '')
+    
+    # Validate query if provided
+    if query:
+        from python_files.validators import sanitize_string
+        query = sanitize_string(query, max_length=500)
+    
+    # Build prompt based on action
+    action_prompts = {
+        'summarize': f"Summarize the following content in 2-3 sentences:\n\nTitle: {title}\nContent: {snippet}",
+        'elaborate': f"Elaborate and provide more details about the following:\n\nTitle: {title}\nContent: {snippet}",
+        'simplify': f"Explain the following in simple terms:\n\nTitle: {title}\nContent: {snippet}",
+        'keypoints': f"Extract the key points from:\n\nTitle: {title}\nContent: {snippet}",
+        'explain': f"Explain what this is about:\n\nTitle: {title}\nContent: {snippet}"
+    }
+    
+    prompt = action_prompts.get(action, action_prompts['summarize'])
+    
+    # Get provider mode from session
+    provider_mode = session.get('provider_mode', Config.AI_PROVIDER_MODE)
+    
+    try:
+        # Try to use AI provider
+        result_text = generate_text(prompt, provider=provider_mode)
+        if not result_text or len(result_text.strip()) < 10:
+            raise ValueError("AI returned empty or too short response")
+    except Exception as e:
+        logger.warning(f"AI action failed, using fallback: {e}")
+        # Fallback to simple text processing
+        if action == 'summarize':
+            result_text = f"Summary: {snippet[:200]}..." if len(snippet) > 200 else snippet
+        elif action == 'keypoints':
+            sentences = snippet.split('.')[:3]
+            result_text = "Key Points:\n" + "\n".join(f"• {s.strip()}" for s in sentences if s.strip())
+        else:
+            result_text = snippet[:300] + "..." if len(snippet) > 300 else snippet
+    
+    return jsonify({
+        'success': True,
+        'result': result_text,
+        'action': action
+    })

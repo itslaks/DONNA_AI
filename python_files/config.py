@@ -74,10 +74,8 @@ class Config:
     # Deep Web API Keys (optional)
     SHODAN_API_KEY = os.environ.get("SHODAN_API_KEY")
     VIRUSTOTAL_API_KEY = os.environ.get("VIRUSTOTAL_API_KEY")
-    CENSYS_API_ID = os.environ.get("CENSYS_API_ID")
-    CENSYS_SECRET = os.environ.get("CENSYS_SECRET")
-    GREYNOISE_API_KEY = os.environ.get("GREYNOISE_API_KEY")
-    HIBP_API_KEY = os.environ.get("HIBP_API_KEY")
+    CENSYS_API_KEY = os.environ.get("CENSYS_API_KEY")
+    OTX_API_KEY = os.environ.get("OTX_API_KEY")
     
     # Machine Learning
     ENABLE_ML_RELEVANCE = os.environ.get("ENABLE_ML_RELEVANCE", "1") == "1"
@@ -101,20 +99,50 @@ class TestConfig(Config):
 
 
 class ProductionConfig(Config):
-    """Production configuration."""
+    """Production configuration with enhanced security."""
     DEBUG = False
     SESSION_COOKIE_SECURE = True
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Strict"
     
+    # Enhanced security settings
+    MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16MB max request size
+    SEND_FILE_MAX_AGE_DEFAULT = 31536000  # 1 year cache for static files
+    
+    # Rate limiting (can be enhanced with Redis)
+    RATE_LIMIT_ENABLED = os.environ.get("RATE_LIMIT_ENABLED", "1") == "1"
+    RATE_LIMIT_PER_MINUTE = int(os.environ.get("RATE_LIMIT_PER_MINUTE", "60"))
+    
+    # Logging
+    LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
+    LOG_FILE = os.environ.get("LOG_FILE", "logs/donna_ai.log")
+    
     # In production, ensure these are set
     @classmethod
     def validate(cls):
         """Validate production config."""
+        import logging
+        
+        errors = []
+        warnings = []
+        
         if cls.SECRET_KEY == "dev-secret-key-change-me":
-            raise ValueError("SECRET_KEY must be set in production!")
+            errors.append("SECRET_KEY must be set in production!")
+        
         if not cls.GEMINI_API_KEY and cls.AI_PROVIDER_MODE == "cloud":
-            print("WARNING: GEMINI_API_KEY not set. AI will fallback to local mode.")
+            warnings.append("GEMINI_API_KEY not set. AI will fallback to local mode.")
+        
+        if not cls.REDIS_URL or cls.REDIS_URL == "redis://localhost:6379/0":
+            warnings.append("REDIS_URL should be configured for production.")
+        
+        if errors:
+            error_msg = "Production configuration errors:\n" + "\n".join(f"  - {e}" for e in errors)
+            logging.error(error_msg)
+            raise ValueError(error_msg)
+        
+        if warnings:
+            warning_msg = "Production configuration warnings:\n" + "\n".join(f"  - {w}" for w in warnings)
+            logging.warning(warning_msg)
 
 
 # Config selector

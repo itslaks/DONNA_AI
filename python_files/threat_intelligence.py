@@ -26,7 +26,7 @@ class ThreatIntelligence:
     def __init__(self):
         self.virustotal_key = Config.VIRUSTOTAL_API_KEY
         self.abuseipdb_key = Config.ABUSEIPDB_API_KEY
-        self.greynoise_key = Config.GREYNOISE_API_KEY
+        self.otx_key = Config.OTX_API_KEY
     
     def analyze_entity(self, entity: str, entity_type: str) -> Dict[str, Any]:
         """
@@ -100,24 +100,26 @@ class ThreatIntelligence:
                         "source": "abuseipdb"
                     })
         
-        # GreyNoise analysis
-        if self.greynoise_key:
-            gn_data = self._query_greynoise(ip)
-            if gn_data:
-                sources["greynoise"] = gn_data
-                if gn_data.get("noise", False):
+        # OTX (AlienVault) analysis
+        if self.otx_key:
+            otx_data = self._query_otx_ip(ip)
+            if otx_data:
+                sources["otx"] = otx_data
+                pulse_count = otx_data.get("pulse_count", 0)
+                if pulse_count > 0:
+                    severity = "high" if pulse_count > 5 else "medium"
                     indicators.append({
-                        "type": "internet_scanner",
-                        "severity": "medium",
-                        "description": "IP identified as internet scanner",
-                        "source": "greynoise"
+                        "type": "threat_pulses",
+                        "severity": severity,
+                        "description": f"Found in {pulse_count} threat intelligence pulses",
+                        "source": "otx"
                     })
-                if gn_data.get("classification") == "malicious":
+                if otx_data.get("malicious", False):
                     indicators.append({
-                        "type": "malicious",
+                        "type": "malicious_ip",
                         "severity": "high",
-                        "description": "IP classified as malicious",
-                        "source": "greynoise"
+                        "description": "IP flagged as malicious in OTX",
+                        "source": "otx"
                     })
         
         return {
@@ -141,6 +143,21 @@ class ThreatIntelligence:
                         "severity": "high",
                         "description": f"Domain associated with {vt_data['detected_urls']} malicious URLs",
                         "source": "virustotal"
+                    })
+        
+        # OTX (AlienVault) domain analysis
+        if self.otx_key:
+            otx_data = self._query_otx_domain(domain)
+            if otx_data:
+                sources["otx"] = otx_data
+                pulse_count = otx_data.get("pulse_count", 0)
+                if pulse_count > 0:
+                    severity = "high" if pulse_count > 5 else "medium"
+                    indicators.append({
+                        "type": "threat_pulses",
+                        "severity": severity,
+                        "description": f"Found in {pulse_count} threat intelligence pulses",
+                        "source": "otx"
                     })
         
         return {
@@ -167,6 +184,20 @@ class ThreatIntelligence:
                         "severity": severity,
                         "description": f"Detected by {positives}/{total} antivirus engines",
                         "source": "virustotal"
+                    })
+        
+        # OTX (AlienVault) hash analysis
+        if self.otx_key:
+            otx_data = self._query_otx_hash(hash_value)
+            if otx_data:
+                sources["otx"] = otx_data
+                pulse_count = otx_data.get("pulse_count", 0)
+                if pulse_count > 0:
+                    indicators.append({
+                        "type": "threat_pulses",
+                        "severity": "high" if pulse_count > 3 else "medium",
+                        "description": f"Hash found in {pulse_count} threat intelligence pulses",
+                        "source": "otx"
                     })
         
         return {
@@ -212,18 +243,9 @@ class ThreatIntelligence:
         indicators = []
         sources = {}
         
-        # HaveIBeenPwned check
-        hibp_data = self._query_hibp_email(email)
-        if hibp_data:
-            sources["haveibeenpwned"] = hibp_data
-            breach_count = hibp_data.get("breach_count", 0)
-            if breach_count > 0:
-                indicators.append({
-                    "type": "data_breach",
-                    "severity": "medium",
-                    "description": f"Email found in {breach_count} data breaches",
-                    "source": "haveibeenpwned"
-                })
+        # Note: Pwned Passwords API is for passwords, not emails
+        # Email breach checking would require HIBP API (paid)
+        # Keeping this method for future integration if needed
         
         return {
             "indicators": indicators,
@@ -325,32 +347,13 @@ class ThreatIntelligence:
             print(f"[THREAT_INTEL] AbuseIPDB query error: {e}")
         return None
     
-    def _query_greynoise(self, ip: str) -> Optional[Dict[str, Any]]:
-        """Query GreyNoise for IP information."""
-        try:
-            url = f"https://api.greynoise.io/v3/community/{ip}"
-            headers = {"key": self.greynoise_key, "Accept": "application/json"}
-            response = requests.get(url, headers=headers, timeout=15)
-            
-            if response.status_code == 200:
-                data = response.json()
-                return {
-                    "noise": data.get("noise", False),
-                    "riot": data.get("riot", False),
-                    "classification": data.get("classification", "unknown"),
-                    "name": data.get("name", ""),
-                }
-        except Exception as e:
-            print(f"[THREAT_INTEL] GreyNoise query error: {e}")
-        return None
-    
-    def _query_hibp_email(self, email: str) -> Optional[Dict[str, Any]]:
-        """Query HaveIBeenPwned for email breaches."""
+    def _query_pwned_password(self, password: str) -> Optional[Dict[str, Any]]:
+        """Query Pwned Passwords API for password breaches."""
         try:
             import hashlib
-            email_hash = hashlib.sha1(email.lower().encode()).hexdigest().upper()
-            prefix = email_hash[:5]
-            suffix = email_hash[5:]
+            sha1 = hashlib.sha1(password.encode()).hexdigest().upper()
+            prefix = sha1[:5]
+            suffix = sha1[5:]
             
             url = f"https://api.pwnedpasswords.com/range/{prefix}"
             response = requests.get(url, timeout=15)
@@ -361,7 +364,145 @@ class ThreatIntelligence:
                         count = int(line.split(':')[1])
                         return {"breach_count": count}
         except Exception as e:
-            print(f"[THREAT_INTEL] HIBP query error: {e}")
+            print(f"[THREAT_INTEL] Pwned Passwords query error: {e}")
+        return None
+    
+    def _query_otx_ip(self, ip: str) -> Optional[Dict[str, Any]]:
+        """Query OTX (AlienVault) for IP threat intelligence."""
+        if not self.otx_key:
+            return None
+        try:
+            url = f"https://otx.alienvault.com/api/v1/indicators/IPv4/{ip}/general"
+            headers = {"X-OTX-API-KEY": self.otx_key, "Accept": "application/json"}
+            response = requests.get(url, headers=headers, timeout=15)
+            
+            if response.status_code == 200:
+                data = response.json()
+                pulse_info = data.get("pulse_info", {})
+                pulses = pulse_info.get("pulses", [])
+                pulse_count = len(pulses)
+                reputation = data.get("reputation", 0)
+                
+                # Limit pulse data to prevent large responses
+                pulse_data = []
+                for pulse in pulses[:5]:
+                    pulse_data.append({
+                        "id": pulse.get("id"),
+                        "name": pulse.get("name", "")[:100],  # Limit name length
+                        "description": pulse.get("description", "")[:200] if pulse.get("description") else ""
+                    })
+                
+                return {
+                    "pulse_count": pulse_count,
+                    "reputation": reputation,
+                    "malicious": reputation < 0,
+                    "pulses": pulse_data,
+                    "validation": data.get("validation", [])[:10]  # Limit validation data
+                }
+            elif response.status_code == 404:
+                # IP not found in OTX is not an error
+                return None
+            elif response.status_code == 403:
+                print(f"[THREAT_INTEL] OTX API key invalid or rate limited")
+                return None
+        except requests.exceptions.Timeout:
+            print(f"[THREAT_INTEL] OTX IP query timeout for {ip}")
+        except requests.exceptions.RequestException as e:
+            print(f"[THREAT_INTEL] OTX IP query error: {str(e)[:100]}")
+        except (KeyError, ValueError, TypeError) as e:
+            print(f"[THREAT_INTEL] OTX IP response parsing error: {str(e)[:100]}")
+        except Exception as e:
+            print(f"[THREAT_INTEL] OTX IP query unexpected error: {str(e)[:100]}")
+        return None
+    
+    def _query_otx_domain(self, domain: str) -> Optional[Dict[str, Any]]:
+        """Query OTX (AlienVault) for domain threat intelligence."""
+        if not self.otx_key:
+            return None
+        try:
+            url = f"https://otx.alienvault.com/api/v1/indicators/domain/{domain}/general"
+            headers = {"X-OTX-API-KEY": self.otx_key, "Accept": "application/json"}
+            response = requests.get(url, headers=headers, timeout=15)
+            
+            if response.status_code == 200:
+                data = response.json()
+                pulse_info = data.get("pulse_info", {})
+                pulses = pulse_info.get("pulses", [])
+                pulse_count = len(pulses)
+                
+                # Limit pulse data
+                pulse_data = []
+                for pulse in pulses[:5]:
+                    pulse_data.append({
+                        "id": pulse.get("id"),
+                        "name": pulse.get("name", "")[:100],
+                        "description": pulse.get("description", "")[:200] if pulse.get("description") else ""
+                    })
+                
+                return {
+                    "pulse_count": pulse_count,
+                    "pulses": pulse_data,
+                    "whois": data.get("whois", "")[:500] if data.get("whois") else ""  # Limit whois data
+                }
+            elif response.status_code == 404:
+                return None
+            elif response.status_code == 403:
+                print(f"[THREAT_INTEL] OTX API key invalid or rate limited")
+                return None
+        except requests.exceptions.Timeout:
+            print(f"[THREAT_INTEL] OTX domain query timeout for {domain}")
+        except requests.exceptions.RequestException as e:
+            print(f"[THREAT_INTEL] OTX domain query error: {str(e)[:100]}")
+        except (KeyError, ValueError, TypeError) as e:
+            print(f"[THREAT_INTEL] OTX domain response parsing error: {str(e)[:100]}")
+        except Exception as e:
+            print(f"[THREAT_INTEL] OTX domain query unexpected error: {str(e)[:100]}")
+        return None
+    
+    def _query_otx_hash(self, hash_value: str) -> Optional[Dict[str, Any]]:
+        """Query OTX (AlienVault) for file hash threat intelligence."""
+        if not self.otx_key:
+            return None
+        try:
+            # Determine hash type
+            hash_type = "FileHash-SHA256" if len(hash_value) == 64 else "FileHash-MD5" if len(hash_value) == 32 else "FileHash-SHA1"
+            url = f"https://otx.alienvault.com/api/v1/indicators/{hash_type}/{hash_value}/general"
+            headers = {"X-OTX-API-KEY": self.otx_key, "Accept": "application/json"}
+            response = requests.get(url, headers=headers, timeout=15)
+            
+            if response.status_code == 200:
+                data = response.json()
+                pulse_info = data.get("pulse_info", {})
+                pulses = pulse_info.get("pulses", [])
+                pulse_count = len(pulses)
+                
+                # Limit pulse data
+                pulse_data = []
+                for pulse in pulses[:5]:
+                    pulse_data.append({
+                        "id": pulse.get("id"),
+                        "name": pulse.get("name", "")[:100],
+                        "description": pulse.get("description", "")[:200] if pulse.get("description") else ""
+                    })
+                
+                return {
+                    "pulse_count": pulse_count,
+                    "pulses": pulse_data,
+                    "file_type": data.get("file_type", "")[:50] if data.get("file_type") else ""
+                }
+            elif response.status_code == 404:
+                return None
+            elif response.status_code == 403:
+                print(f"[THREAT_INTEL] OTX API key invalid or rate limited")
+                return None
+        except requests.exceptions.Timeout:
+            print(f"[THREAT_INTEL] OTX hash query timeout for {hash_value[:16]}...")
+        except requests.exceptions.RequestException as e:
+            print(f"[THREAT_INTEL] OTX hash query error: {str(e)[:100]}")
+        except (KeyError, ValueError, TypeError) as e:
+            print(f"[THREAT_INTEL] OTX hash response parsing error: {str(e)[:100]}")
+        except Exception as e:
+            print(f"[THREAT_INTEL] OTX hash query unexpected error: {str(e)[:100]}")
         return None
     
     def _calculate_threat_score(self, threat_data: Dict[str, Any]) -> float:

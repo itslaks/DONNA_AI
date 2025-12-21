@@ -48,37 +48,70 @@ function setupChartJS() {
  */
 async function loadAnalyticsData() {
   try {
-    // Load search history
-    const history = await window.API.getHistory();
+    // Load search history with error handling
+    let history = { items: [] };
+    try {
+      history = await window.API.getHistory();
+      if (!history || !Array.isArray(history.items)) {
+        history = { items: [] };
+      }
+    } catch (err) {
+      console.warn('Failed to load search history:', err);
+      history = { items: [] };
+    }
+    
     const reports = history.items || [];
     
-    // Update stats cards
-    updateStatsCards(reports);
+    // Update stats cards with safe data
+    try {
+      updateStatsCards(reports);
+    } catch (err) {
+      console.error('Error updating stats cards:', err);
+    }
     
     // Wait for Chart.js to be available, then create charts
-    const checkChartJS = setInterval(() => {
-      if (typeof Chart !== 'undefined') {
-        clearInterval(checkChartJS);
-        console.log('📊 Creating charts with data...');
-        createChartsWithData(reports);
-      }
-    }, 100);
-    
-    // Timeout after 5 seconds
-    setTimeout(() => {
-      clearInterval(checkChartJS);
-      if (typeof Chart !== 'undefined') {
-        createChartsWithData(reports);
-      } else {
-        console.warn('⚠️ Chart.js not available, charts will not be created');
-      }
-    }, 5000);
+    let checkChartJS = null;
+    try {
+      checkChartJS = setInterval(() => {
+        if (typeof Chart !== 'undefined') {
+          clearInterval(checkChartJS);
+          console.log('📊 Creating charts with data...');
+          try {
+            createChartsWithData(reports);
+          } catch (err) {
+            console.error('Error creating charts:', err);
+          }
+        }
+      }, 100);
+      
+      // Timeout after 5 seconds
+      setTimeout(() => {
+        if (checkChartJS) {
+          clearInterval(checkChartJS);
+        }
+        if (typeof Chart !== 'undefined') {
+          try {
+            createChartsWithData(reports);
+          } catch (err) {
+            console.error('Error creating charts (timeout):', err);
+          }
+        } else {
+          console.warn('⚠️ Chart.js not available, charts will not be created');
+        }
+      }, 5000);
+    } catch (err) {
+      console.error('Error setting up charts:', err);
+    }
     
     // Load performance metrics if available
     try {
       const perfData = await window.API.getPerformanceMetrics();
-      if (perfData.success) {
-        updatePerformanceMetrics(perfData);
+      if (perfData && perfData.success) {
+        try {
+          updatePerformanceMetrics(perfData);
+        } catch (err) {
+          console.warn('Error updating performance metrics:', err);
+        }
       }
     } catch (err) {
       console.warn('Performance metrics not available:', err);
@@ -86,6 +119,15 @@ async function loadAnalyticsData() {
     
   } catch (err) {
     console.error('Failed to load analytics data:', err);
+    // Show user-friendly error message
+    const analyticsPanel = document.getElementById('analytics-panel');
+    if (analyticsPanel) {
+      const errorMsg = document.createElement('div');
+      errorMsg.className = 'error-message';
+      errorMsg.style.cssText = 'padding: 20px; background: rgba(255, 0, 0, 0.1); border: 1px solid rgba(255, 0, 0, 0.3); border-radius: 8px; color: var(--error); margin: 20px 0;';
+      errorMsg.textContent = 'Failed to load analytics data. Please try refreshing the page.';
+      analyticsPanel.insertBefore(errorMsg, analyticsPanel.firstChild);
+    }
   }
 }
 
@@ -353,6 +395,10 @@ function createActivityChart(data) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: {
+        duration: 750,
+        easing: 'easeOutQuart'
+      },
       plugins: {
         legend: {
           display: false
@@ -433,6 +479,10 @@ function createTypesChart(data) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: {
+        duration: 750,
+        easing: 'easeOutQuart'
+      },
       plugins: {
         legend: {
           position: 'bottom',
@@ -505,6 +555,10 @@ function createPerformanceChart(data) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: {
+        duration: 750,
+        easing: 'easeOutQuart'
+      },
       plugins: {
         legend: {
           display: false
@@ -606,6 +660,10 @@ function createThreatsChart(data) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: {
+        duration: 750,
+        easing: 'easeOutQuart'
+      },
       plugins: {
         legend: {
           display: false

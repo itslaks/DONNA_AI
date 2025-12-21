@@ -13,6 +13,7 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
     Main search orchestration function
     Coordinates the entire intelligence gathering process
     Enhanced with performance monitoring and query optimization
+    Production-grade with comprehensive error handling and validation
     """
     from app import emit_search_progress
     from python_files.tor_manager import get_tor_manager
@@ -26,8 +27,23 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
     from python_files.ai_provider import generate_structured_report
     from python_files.config import Config
     from python_files.performance_monitor import track_operation, get_performance_monitor
+    from python_files.validators import validate_search_query, validate_search_mode
     
-    logger.info(f"Search orchestrator starting: {search_id} | Query: '{query}' | Mode: {mode}")
+    # Validate inputs
+    try:
+        query = validate_search_query(query)
+        mode = validate_search_mode(mode)
+    except Exception as e:
+        logger.error(f"[{search_id}] Validation error: {e}")
+        emit_search_progress(search_id, {
+            'phase': 'failed',
+            'progress': 0,
+            'message': f'Validation error: {str(e)}',
+            'status': 'failed'
+        })
+        raise
+    
+    logger.info(f"Search orchestrator starting: {search_id} | Query: '{query[:50]}...' | Mode: {mode}")
     
     # Track overall search performance
     perf_tracker = track_operation("full_search", {"query": query, "mode": mode, "search_id": search_id})
@@ -158,8 +174,18 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             })
             try:
                 from python_files.advanced_scraper import search_deep_web
+                from python_files.config import Config
                 # Use more deep web sources if available
-                deep_sources = ["github", "archive", "pastebin", "haveibeenpwned", "urlscan"]
+                deep_sources = ["github", "archive", "pastebin", "pwnedpasswords", "urlscan"]
+                # Add API-based sources if keys are available
+                if Config.SHODAN_API_KEY:
+                    deep_sources.append("shodan")
+                if Config.VIRUSTOTAL_API_KEY:
+                    deep_sources.append("virustotal")
+                if Config.CENSYS_API_KEY:
+                    deep_sources.append("censys")
+                if Config.OTX_API_KEY:
+                    deep_sources.append("otx")
                 deep_web_results = search_deep_web(query, sources=deep_sources)
                 if deep_web_results:
                     all_results.extend(deep_web_results)
@@ -621,18 +647,42 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         return result
         
     except Exception as e:
+        error_msg = str(e)[:500]  # Limit error message length
         logger.error(f"[{search_id}] Search orchestration failed: {e}", exc_info=True)
-        emit_search_progress(search_id, {
-            'phase': 'failed',
-            'progress': 0,
-            'message': f'Search failed: {str(e)}'
-        })
+        
+        # Emit failure status
+        try:
+            emit_search_progress(search_id, {
+                'phase': 'failed',
+                'progress': 0,
+                'message': f'Search failed: {error_msg}',
+                'status': 'failed',
+                'error': error_msg
+            })
+        except:
+            pass  # Don't fail if emit fails
+        
+        # Update search record with error
+        try:
+            from python_files.models import get_search, save_search
+            from datetime import datetime
+            record = get_search(search_id)
+            if record:
+                record.status = 'failed'
+                record.error = error_msg
+                record.completed_at = datetime.utcnow()
+                save_search(record)
+        except Exception as save_error:
+            logger.error(f"[{search_id}] Failed to save error status: {save_error}")
+        
         # Finish performance tracking on error
         try:
             perf_tracker.__exit__(type(e), e, None)
         except:
             pass
-        raise
+        
+        # Re-raise with limited message
+        raise RuntimeError(error_msg) from e
     finally:
         # Finish performance tracking
         try:

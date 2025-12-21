@@ -484,6 +484,78 @@ def _fallback_structured_report(
     }
 
 
+def generate_text(prompt: str, provider: Optional[str] = None, model: Optional[str] = None) -> str:
+    """
+    Generate text from a prompt using available AI provider.
+    Simple text generation for AI actions.
+    """
+    mode = (provider or _ACTIVE_PROVIDER_MODE or "cloud").lower()
+    
+    # Local-only mode
+    if mode == "local":
+        try:
+            response = requests.post(
+                f"{OLLAMA_ENDPOINT}/api/generate",
+                json={
+                    "model": model or OLLAMA_MODEL_DEFAULT,
+                    "prompt": prompt,
+                    "stream": False
+                },
+                timeout=60
+            )
+            if response.status_code == 200:
+                data = response.json()
+                return data.get("response", "")
+            return ""
+        except Exception as exc:
+            print(f"[AI] Local LLM (Ollama) failed: {exc}")
+            return ""
+    
+    # Cloud mode: prefer Gemini, then fall back to Ollama
+    try:
+        if not (GEMINI_AVAILABLE and genai and GEMINI_API_KEY):
+            raise RuntimeError("Gemini SDK or GEMINI_API_KEY not configured")
+        
+        genai.configure(api_key=GEMINI_API_KEY)
+        model_name = model or GEMINI_MODEL_DEFAULT
+        mdl = genai.GenerativeModel(model_name)
+        
+        resp = mdl.generate_content(prompt)
+        if hasattr(resp, "text"):
+            return resp.text or ""
+        return str(resp)
+    except Exception as cloud_exc:
+        error_str = str(cloud_exc).lower()
+        is_quota_error = "API_QUOTA_LIMIT_REACHED" in str(cloud_exc) or any(
+            keyword in error_str for keyword in ['quota', 'quote', 'limit', 'rate limit', '429', 'resource exhausted']
+        )
+        
+        if is_quota_error:
+            print(f"[AI] ⚠️ Cloud LLM (Gemini) quota limit reached")
+            print("[AI] Automatically switching to local Ollama...")
+        else:
+            print(f"[AI] ❌ Cloud LLM (Gemini) failed: {str(cloud_exc)[:200]}")
+            print("[AI] Falling back to local Ollama...")
+        
+        try:
+            response = requests.post(
+                f"{OLLAMA_ENDPOINT}/api/generate",
+                json={
+                    "model": OLLAMA_MODEL_DEFAULT,
+                    "prompt": prompt,
+                    "stream": False
+                },
+                timeout=60
+            )
+            if response.status_code == 200:
+                data = response.json()
+                return data.get("response", "")
+            return ""
+        except Exception as local_exc:
+            print(f"[AI] ❌ Local LLM (Ollama) failed: {str(local_exc)[:200]}")
+            return ""
+
+
 def generate_structured_report(
     query: str,
     sources: List[Dict[str, Any]],

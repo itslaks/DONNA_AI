@@ -189,45 +189,136 @@ def _register_request_hooks(app: Flask) -> None:
 
     @app.after_request
     def add_security_and_timing_headers(response):
+        """Add comprehensive security headers and timing information."""
+        # Content Security Policy
         csp = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://cdn.socket.io; "
+            "script-src 'self' 'unsafe-inline' https://cdn.socket.io https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
-            "img-src 'self' data:; "
+            "img-src 'self' data: https:; "
             "connect-src 'self' ws: wss: http: https:; "
-            "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com;"
+            "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
+            "frame-ancestors 'none';"
         )
         response.headers.setdefault("Content-Security-Policy", csp)
+        
+        # Security headers
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("X-XSS-Protection", "1; mode=block")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        
+        # Add HSTS in production
+        if not app.config.get("DEBUG") and request.is_secure:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        
+        # Add request ID to response headers for debugging
+        request_id = getattr(g, "request_id", None)
+        if request_id:
+            response.headers.setdefault("X-Request-ID", request_id)
 
+        # Log request timing
         start: Optional[datetime] = getattr(g, "request_start", None)
         if start is not None:
             duration_ms = (datetime.now(UTC) - start).total_seconds() * 1000
-            app.logger.debug(
-                "Completed %s %s in %.2fms [request_id=%s]",
-                request.method,
-                request.path,
-                duration_ms,
-                getattr(g, "request_id", "-"),
-            )
+            response.headers.setdefault("X-Response-Time", f"{duration_ms:.2f}ms")
+            
+            # Log slow requests
+            if duration_ms > 1000:
+                app.logger.warning(
+                    "Slow request: %s %s took %.2fms [request_id=%s]",
+                    request.method,
+                    request.path,
+                    duration_ms,
+                    request_id or "-",
+                )
+            else:
+                app.logger.debug(
+                    "Completed %s %s in %.2fms [request_id=%s]",
+                    request.method,
+                    request.path,
+                    duration_ms,
+                    request_id or "-",
+                )
         return response
 
 
 def _register_error_handlers(app: Flask) -> None:
+    """Register comprehensive error handlers."""
+    
+    @app.errorhandler(400)
+    def bad_request(error):
+        """Handle bad request errors."""
+        app.logger.warning(f"Bad request: {request.path} - {error}")
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "error": "Bad request",
+                "status": 400,
+                "message": str(error) if app.config.get('DEBUG') else "Invalid request"
+            }), 400
+        return render_template("errors/400.html"), 400
+    
+    @app.errorhandler(403)
+    def forbidden(error):
+        """Handle forbidden errors."""
+        app.logger.warning(f"Forbidden: {request.path}")
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "error": "Forbidden",
+                "status": 403,
+                "message": "You don't have permission to access this resource"
+            }), 403
+        return render_template("errors/403.html"), 403
+    
     @app.errorhandler(404)
     def not_found(error):
+        """Handle not found errors."""
+        app.logger.debug(f"Not found: {request.path}")
         if request.path.startswith("/api/"):
-            return jsonify({"error": "Not found", "status": 404}), 404
+            return jsonify({
+                "error": "Not found",
+                "status": 404,
+                "path": request.path
+            }), 404
         return render_template("errors/404.html"), 404
-
+    
+    @app.errorhandler(429)
+    def rate_limit(error):
+        """Handle rate limit errors."""
+        app.logger.warning(f"Rate limit exceeded: {request.path}")
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "error": "Rate limit exceeded",
+                "status": 429,
+                "message": "Too many requests. Please try again later."
+            }), 429
+        return render_template("errors/429.html"), 429
+    
     @app.errorhandler(500)
     def internal_error(error):
+        """Handle internal server errors."""
         app.logger.exception("Unhandled server error")
         if request.path.startswith("/api/"):
-            return jsonify({"error": "Internal server error", "status": 500}), 500
+            return jsonify({
+                "error": "Internal server error",
+                "status": 500,
+                "message": "An unexpected error occurred. Please try again later.",
+                "request_id": getattr(g, "request_id", "unknown")
+            }), 500
         return render_template("errors/500.html"), 500
+    
+    @app.errorhandler(503)
+    def service_unavailable(error):
+        """Handle service unavailable errors."""
+        app.logger.warning(f"Service unavailable: {request.path}")
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "error": "Service unavailable",
+                "status": 503,
+                "message": "Service temporarily unavailable. Please try again later."
+            }), 503
+        return render_template("errors/503.html"), 503
 
 
 def _register_cli(app: Flask) -> None:
@@ -535,16 +626,92 @@ def _search_room_name(search_id: str) -> str:
 
 
 def register_diagnostics_routes(app: Flask) -> None:
+    """Register health check and diagnostic routes."""
+    
     @app.route("/diag/health")
     def health() -> Any:
-        return jsonify(
-            {
-                "status": "ok",
-                "timestamp": datetime.now(UTC).isoformat() + "Z",
-                "redis": bool(redis_conn and redis_conn.ping()),
-                "queue": bool(task_queue),
+        """Health check endpoint for monitoring."""
+        health_status = {
+            "status": "ok",
+            "timestamp": datetime.now(UTC).isoformat() + "Z",
+            "version": "1.0.0",
+            "services": {}
+        }
+        
+        # Check Redis
+        try:
+            redis_ok = bool(redis_conn and redis_conn.ping())
+            health_status["services"]["redis"] = {
+                "status": "ok" if redis_ok else "unavailable",
+                "connected": redis_ok
             }
+        except Exception as e:
+            health_status["services"]["redis"] = {
+                "status": "error",
+                "error": str(e)[:100]
+            }
+        
+        # Check Queue
+        health_status["services"]["queue"] = {
+            "status": "ok" if task_queue else "unavailable",
+            "available": bool(task_queue)
+        }
+        
+        # Check database
+        try:
+            from python_files.models import get_search, list_searches
+            # Try a simple query
+            test_searches = list_searches(1)
+            health_status["services"]["database"] = {
+                "status": "ok",
+                "accessible": True
+            }
+        except Exception as e:
+            health_status["services"]["database"] = {
+                "status": "error",
+                "error": str(e)[:100]
+            }
+        
+        # Determine overall status
+        all_ok = all(
+            svc.get("status") == "ok" 
+            for svc in health_status["services"].values()
         )
+        
+        if not all_ok:
+            health_status["status"] = "degraded"
+        
+        status_code = 200 if health_status["status"] == "ok" else 503
+        return jsonify(health_status), status_code
+    
+    @app.route("/diag/ready")
+    def ready() -> Any:
+        """Readiness probe for Kubernetes/Docker."""
+        try:
+            # Check critical services
+            redis_ok = bool(redis_conn and redis_conn.ping())
+            
+            if not redis_ok:
+                return jsonify({"status": "not ready", "reason": "Redis unavailable"}), 503
+            
+            return jsonify({
+                "status": "ready",
+                "timestamp": datetime.now(UTC).isoformat() + "Z"
+            }), 200
+        except Exception as e:
+            app.logger.error(f"Readiness check failed: {e}")
+            return jsonify({
+                "status": "not ready",
+                "error": str(e)[:100]
+            }), 503
+    
+    @app.route("/diag/live")
+    def live() -> Any:
+        """Liveness probe - always returns OK if app is running."""
+        return jsonify({
+            "status": "alive",
+            "timestamp": datetime.now(UTC).isoformat() + "Z"
+        }), 200
 
 
 if __name__ == "__main__":

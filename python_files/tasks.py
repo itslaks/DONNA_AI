@@ -63,18 +63,22 @@ def search_task(query: str, mode: str, advanced: Dict[str, Any] = None, search_i
         return result
         
     except Exception as e:
+        error_msg = str(e)[:500]  # Limit error message length
         logger.error(f"Search task failed: {search_id} | Error: {e}", exc_info=True)
         
         # Update record with error
-        record = get_search(search_id)
-        if record:
-            record.status = 'failed'
-            record.error = str(e)
-            record.completed_at = datetime.utcnow()
-            save_search(record)
+        try:
+            record = get_search(search_id)
+            if record:
+                record.status = 'failed'
+                record.error = error_msg
+                record.completed_at = datetime.utcnow()
+                save_search(record)
+        except Exception as save_error:
+            logger.error(f"Failed to save error status for {search_id}: {save_error}")
         
-        # Re-raise exception
-        raise
+        # Re-raise exception with limited message
+        raise RuntimeError(error_msg) from e
 
 
 def cancel_search(search_id: str) -> bool:

@@ -152,25 +152,11 @@
         height: 70px;
       }
 
-      .logo-glow {
-        position: absolute;
-        inset: -10px;
-        background: radial-gradient(circle, rgba(255, 107, 53, 0.6), transparent 70%);
-        filter: blur(20px);
-        animation: glowPulse 2s ease-in-out infinite;
-      }
-
-      @keyframes glowPulse {
-        0%, 100% { opacity: 0.5; transform: scale(1); }
-        50% { opacity: 1; transform: scale(1.1); }
-      }
-
       .logo-image {
         position: relative;
         width: 70px;
         height: 70px;
         object-fit: contain;
-        filter: drop-shadow(0 0 15px rgba(255, 107, 53, 0.8));
       }
 
       .logo-text {
@@ -483,7 +469,6 @@
         <!-- Logo -->
         <div class="error-logo">
           <div class="logo-wrapper">
-            <div class="logo-glow"></div>
             <img src="/static/img/donna_ai.png" alt="DONNA AI" class="logo-image">
           </div>
           <div class="logo-text">

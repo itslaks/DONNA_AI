@@ -71,9 +71,9 @@ DEEP_WEB_SOURCES = [
     {"type": "pastebin", "name": "Pastebin Search", "enabled": True},
     {"type": "archive", "name": "Archive.org", "enabled": True},
     {"type": "censys", "name": "Censys (if API key)", "enabled": False},
-    {"type": "haveibeenpwned", "name": "HaveIBeenPwned", "enabled": True},
+    {"type": "otx", "name": "OTX AlienVault (if API key)", "enabled": False},
+    {"type": "pwnedpasswords", "name": "Pwned Passwords", "enabled": True},
     {"type": "urlscan", "name": "URLScan.io", "enabled": True},
-    {"type": "greynoise", "name": "GreyNoise (if API key)", "enabled": False},
 ]
 
 # Enhanced Dark Web Engines
@@ -732,37 +732,46 @@ def search_virustotal(query: str, limit: int = 10) -> List[Dict[str, Any]]:
 def search_censys(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     """
     Search Censys for internet-wide scanning data.
-    Requires CENSYS_API_ID and CENSYS_SECRET in environment.
+    Requires CENSYS_API_KEY in environment.
     """
     results = []
     try:
-        api_id = os.environ.get("CENSYS_API_ID")
-        api_secret = os.environ.get("CENSYS_SECRET")
+        api_key = os.environ.get("CENSYS_API_KEY")
         
-        if not api_id or not api_secret:
+        if not api_key:
             return results
         
-        url = f"https://search.censys.io/api/v1/search/ipv4"
-        auth = (api_id, api_secret)
+        url = f"https://search.censys.io/api/v2/hosts/search"
+        headers = _get_headers()
+        headers["Authorization"] = f"Bearer {api_key}"
+        headers["Content-Type"] = "application/json"
         payload = {"q": query, "per_page": limit}
         
-        response = requests.post(url, json=payload, auth=auth, headers=_get_headers(), timeout=15)
+        response = requests.post(url, json=payload, headers=headers, timeout=15)
         
         if response.status_code == 200:
             data = response.json()
-            for result in data.get('results', [])[:limit]:
-                ip = result.get('ip', '')
+            # Handle Censys v2 API response format
+            hits = data.get('result', {}).get('hits', []) or data.get('hits', []) or data.get('results', [])
+            for result in hits[:limit]:
+                ip = result.get('ip', '') or result.get('host', '')
+                if not ip:
+                    continue
+                
+                # Extract protocols/services
+                services = result.get('services', [])
+                protocols = [s.get('service_name', '') for s in services[:3] if s.get('service_name')]
                 
                 results.append({
                     "title": f"Censys: {ip}",
-                    "snippet": f"Protocols: {', '.join(result.get('protocols', [])[:3])}",
+                    "snippet": f"Protocols: {', '.join(protocols) if protocols else 'N/A'}",
                     "link": f"https://search.censys.io/hosts/{ip}",
                     "type": "censys",
                     "source": "censys",
                     "relevance_score": 0.75,
                     "metadata": {
                         "ip": ip,
-                        "protocols": result.get('protocols', []),
+                        "protocols": protocols,
                     }
                 })
     except Exception as e:
@@ -771,58 +780,50 @@ def search_censys(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     return results
 
 
-def search_haveibeenpwned(email_or_domain: str) -> List[Dict[str, Any]]:
+def search_pwned_passwords(password: str) -> List[Dict[str, Any]]:
     """
-    Check HaveIBeenPwned for breached accounts/domains.
+    Check Pwned Passwords API for breached passwords.
+    Uses the free Pwned Passwords API (no API key required).
     """
     results = []
     try:
-        # Check if it's an email or domain
-        if '@' in email_or_domain:
-            # Email breach check
-            email_hash = hashlib.sha1(email_or_domain.lower().encode()).hexdigest().upper()
-            prefix = email_hash[:5]
-            suffix = email_hash[5:]
-            
-            url = f"https://api.pwnedpasswords.com/range/{prefix}"
-            response = requests.get(url, headers=_get_headers(), timeout=15)
-            
-            if response.status_code == 200:
-                for line in response.text.splitlines():
-                    if line.startswith(suffix):
-                        count = int(line.split(':')[1])
-                        results.append({
-                            "title": f"HaveIBeenPwned: {email_or_domain}",
-                            "snippet": f"Found in {count} breaches",
-                            "link": f"https://haveibeenpwned.com/account/{email_or_domain}",
-                            "type": "haveibeenpwned",
-                            "source": "haveibeenpwned",
-                            "relevance_score": 0.9 if count > 0 else 0.3,
-                            "metadata": {"breach_count": count, "type": "email"}
-                        })
-                        break
-        else:
-            # Domain breach check (requires API key for v3)
-            api_key = os.environ.get("HIBP_API_KEY")
-            if api_key:
-                url = f"https://haveibeenpwned.com/api/v3/breacheddomain/{email_or_domain}"
-                headers = _get_headers()
-                headers["hibp-api-key"] = api_key
-                response = requests.get(url, headers=headers, timeout=15)
-                
-                if response.status_code == 200:
-                    breaches = response.json()
+        # Hash the password using SHA-1
+        sha1 = hashlib.sha1(password.encode()).hexdigest().upper()
+        prefix = sha1[:5]
+        suffix = sha1[5:]
+        
+        # Query the Pwned Passwords API
+        url = f"https://api.pwnedpasswords.com/range/{prefix}"
+        response = requests.get(url, headers=_get_headers(), timeout=15)
+        
+        if response.status_code == 200:
+            # Check if the suffix (remaining hash) is in the response
+            for line in response.text.splitlines():
+                if line.startswith(suffix):
+                    count = int(line.split(':')[1])
                     results.append({
-                        "title": f"HaveIBeenPwned Domain: {email_or_domain}",
-                        "snippet": f"Found in {len(breaches)} domain breaches",
-                        "link": f"https://haveibeenpwned.com/Domain/{email_or_domain}",
-                        "type": "haveibeenpwned",
-                        "source": "haveibeenpwned",
-                        "relevance_score": 0.9 if breaches else 0.3,
-                        "metadata": {"breach_count": len(breaches), "type": "domain", "breaches": breaches}
+                        "title": f"Pwned Passwords: Password Found",
+                        "snippet": f"Password found in {count} data breaches",
+                        "link": f"https://haveibeenpwned.com/Passwords",
+                        "type": "pwnedpasswords",
+                        "source": "pwnedpasswords",
+                        "relevance_score": 0.9 if count > 0 else 0.3,
+                        "metadata": {"breach_count": count, "type": "password"}
                     })
+                    break
+            # If password not found in breaches
+            if not results:
+                results.append({
+                    "title": f"Pwned Passwords: Password Not Found",
+                    "snippet": "Password not found in any known data breaches",
+                    "link": f"https://haveibeenpwned.com/Passwords",
+                    "type": "pwnedpasswords",
+                    "source": "pwnedpasswords",
+                    "relevance_score": 0.1,
+                    "metadata": {"breach_count": 0, "type": "password"}
+                })
     except Exception as e:
-        print(f"[HIBP] Search error: {str(e)[:100]}")
+        print(f"[PWNED_PASSWORDS] Search error: {str(e)[:100]}")
     
     return results
 
@@ -866,48 +867,69 @@ def search_urlscan(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     return results
 
 
-def search_greynoise(query: str, limit: int = 10) -> List[Dict[str, Any]]:
+def search_otx(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     """
-    Search GreyNoise for IP reputation and threat intelligence.
-    Requires GREYNOISE_API_KEY in environment.
+    Search OTX (AlienVault) for threat intelligence.
+    Requires OTX_API_KEY in environment.
     """
     results = []
     try:
-        api_key = os.environ.get("GREYNOISE_API_KEY")
+        api_key = os.environ.get("OTX_API_KEY")
         
         if not api_key:
             return results
         
-        # Check if query is an IP
+        # Check if query is an IP, domain, or hash
+        import re
         if re.match(r'^\d+\.\d+\.\d+\.\d+$', query):
-            url = f"https://api.greynoise.io/v3/community/{query}"
-            headers = _get_headers()
-            headers["key"] = api_key
+            # IP lookup
+            url = f"https://otx.alienvault.com/api/v1/indicators/IPv4/{query}/general"
+        elif re.match(r'^[a-fA-F0-9]{32,64}$', query):
+            # Hash lookup
+            hash_type = "FileHash-SHA256" if len(query) == 64 else "FileHash-MD5" if len(query) == 32 else "FileHash-SHA1"
+            url = f"https://otx.alienvault.com/api/v1/indicators/{hash_type}/{query}/general"
+        elif '.' in query and not query.startswith('http'):
+            # Domain lookup
+            url = f"https://otx.alienvault.com/api/v1/indicators/domain/{query}/general"
+        else:
+            return results
+        
+        headers = _get_headers()
+        headers["X-OTX-API-KEY"] = api_key
+        
+        response = requests.get(url, headers=headers, timeout=15)
+        
+        if response.status_code == 200:
+            data = response.json()
+            pulse_info = data.get("pulse_info", {})
+            pulses = pulse_info.get("pulses", [])[:limit]
+            pulse_count = len(pulses)
             
-            response = requests.get(url, headers=headers, timeout=15)
-            
-            if response.status_code == 200:
-                data = response.json()
-                noise = data.get('noise', False)
-                riot = data.get('riot', False)
-                classification = data.get('classification', 'unknown')
+            if pulse_count > 0:
+                # Get pulse details
+                pulse_names = [p.get("name", "Unknown") for p in pulses]
+                pulse_ids = [p.get("id", "") for p in pulses]
                 
                 results.append({
-                    "title": f"GreyNoise: {query}",
-                    "snippet": f"Classification: {classification}, Noise: {noise}, Riot: {riot}",
-                    "link": f"https://www.greynoise.io/viz/ip/{query}",
-                    "type": "greynoise",
-                    "source": "greynoise",
-                    "relevance_score": 0.85 if noise or classification == 'malicious' else 0.6,
+                    "title": f"OTX Threat Intelligence: {query}",
+                    "snippet": f"Found in {pulse_count} threat intelligence pulse(s): {', '.join(pulse_names[:3])}",
+                    "link": f"https://otx.alienvault.com/indicator/{query}",
+                    "type": "otx",
+                    "source": "otx",
+                    "relevance_score": 0.9 if pulse_count > 5 else 0.7 if pulse_count > 0 else 0.5,
                     "metadata": {
-                        "ip": query,
-                        "noise": noise,
-                        "riot": riot,
-                        "classification": classification,
+                        "query": query,
+                        "pulse_count": pulse_count,
+                        "pulses": pulse_names,
+                        "pulse_ids": pulse_ids,
+                        "reputation": data.get("reputation", 0),
                     }
                 })
+        elif response.status_code == 404:
+            # Not found in OTX - not an error, just no results
+            pass
     except Exception as e:
-        print(f"[GREYNOISE] Search error: {str(e)[:100]}")
+        print(f"[OTX] Search error: {str(e)[:100]}")
     
     return results
 
@@ -919,7 +941,7 @@ def search_deep_web(query: str, sources: Optional[List[str]] = None) -> List[Dic
     results = []
     
     if sources is None:
-        sources = ["github", "archive", "pastebin", "haveibeenpwned", "urlscan"]
+        sources = ["github", "archive", "pastebin", "pwnedpasswords", "urlscan"]
     
     # Search GitHub
     if "github" in sources:
@@ -969,22 +991,22 @@ def search_deep_web(query: str, sources: Optional[List[str]] = None) -> List[Dic
         results.extend(censys_results)
         _random_delay(0.5, 1.5)
     
-    # Search HaveIBeenPwned
-    if "haveibeenpwned" in sources:
-        hibp_results = search_haveibeenpwned(query)
-        results.extend(hibp_results)
+    # Search OTX (AlienVault) (requires API key)
+    if "otx" in sources:
+        otx_results = search_otx(query, limit=10)
+        results.extend(otx_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search Pwned Passwords (for password checking)
+    if "pwnedpasswords" in sources:
+        pwned_results = search_pwned_passwords(query)
+        results.extend(pwned_results)
         _random_delay(0.5, 1.5)
     
     # Search URLScan
     if "urlscan" in sources:
         urlscan_results = search_urlscan(query, limit=10)
         results.extend(urlscan_results)
-        _random_delay(0.5, 1.5)
-    
-    # Search GreyNoise (requires API key)
-    if "greynoise" in sources:
-        greynoise_results = search_greynoise(query, limit=10)
-        results.extend(greynoise_results)
         _random_delay(0.5, 1.5)
     
     return results
