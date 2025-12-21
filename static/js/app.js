@@ -5,6 +5,9 @@ import { renderReportView } from "./report-renderer.js";
 import { ExportManager } from "./export-manager.js";
 import { ThemeManager } from "./theme-manager.js";
 import { initParticles } from "./particles.js";
+import { initRealtimeAnalytics, updateRealtimeAnalytics, resetAnalytics } from "./realtime-analytics.js";
+import { initKeyboardShortcuts } from "./keyboard-shortcuts.js";
+import { initAnalyticsDashboard, refreshAnalytics } from "./analytics-dashboard.js";
 
 // ============================================================================
 // UTILITY FUNCTIONS
@@ -250,6 +253,7 @@ const API = {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: 'same-origin',
         body: JSON.stringify({ format, report, table }),
       });
       
@@ -287,7 +291,29 @@ const API = {
       throw err;
     }
   },
+
+  // Provider management
+  getProviders() {
+    return this.get("/api/providers");
+  },
+
+  selectProvider(mode) {
+    return this.post("/api/providers/select", { provider_mode: mode });
+  },
+
+  // Performance metrics
+  getPerformanceMetrics() {
+    return this.get("/api/performance/metrics");
+  },
+
+  // Cache management
+  clearCache() {
+    return this.post("/api/cache/clear");
+  },
 };
+
+// Export API for use in other modules
+window.API = API;
 
 // ============================================================================
 // CONNECTION STATUS MANAGEMENT
@@ -379,9 +405,16 @@ function setSearchStatus(phase, message, progress, additionalData = {}) {
 function clearSearchStatus() {
   if (!UI.statusPanel) return;
   UI.statusPanel.classList.add("hidden");
-  UI.statusProgressFill.style.width = "0%";
-  UI.statusProgressLabel.textContent = "0%";
   
+  if (UI.statusProgressFill) {
+    UI.statusProgressFill.style.width = "0%";
+  }
+  if (UI.statusProgressLabel) {
+    UI.statusProgressLabel.textContent = "0%";
+  }
+  if (UI.statusSubtitle) {
+    UI.statusSubtitle.textContent = "";
+  }
   
   // Reset all step cards
   if (UI.statusSteps) {
@@ -506,6 +539,9 @@ async function handleSearchSubmit(e) {
       return;
     }
 
+    // Reset analytics for new search
+    resetAnalytics();
+    
     // Initialize WebSocket client
     state.wsClient = initWebSocketClient({
       onConnect() {
@@ -522,7 +558,7 @@ async function handleSearchSubmit(e) {
       },
       onProgress(event) {
         console.log("📊 Progress event:", event);
-        const { phase, progress, message, status, results_count, scraped_count, total_sources, entities_count } = event;
+        const { phase, progress, message, status, results_count, scraped_count, total_sources, entities_count, sources, performance_metrics, result } = event;
         
         // Update UI with all available data
         setSearchStatus(phase, message, progress || 0, {
@@ -531,6 +567,17 @@ async function handleSearchSubmit(e) {
           total_sources,
           entities_count,
           status
+        });
+        
+        // Update real-time analytics
+        const sourcesData = sources || result?.sources || event.sources || [];
+        updateRealtimeAnalytics({
+          results_count,
+          scraped_count,
+          total_sources,
+          entities_count,
+          sources: sourcesData,
+          performance_metrics
         });
         
         // Handle completion
@@ -755,32 +802,125 @@ async function loadAllReports() {
   if (reportsList) {
     // New structure
     try {
+      reportsList.innerHTML = '<div style="text-align: center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 24px; color: var(--orange-primary);"></i></div>';
+      
       const history = await API.getHistory();
       const reports = history.items || [];
       
       if (reports.length === 0) {
-        reportsList.innerHTML = '<p style="color: var(--text-secondary); text-align: center; padding: 40px;">No reports yet. Start a search to generate reports.</p>';
+        reportsList.innerHTML = `
+          <div style="text-align: center; padding: 60px 20px; color: var(--text-secondary);">
+            <i class="fa-solid fa-folder-open" style="font-size: 64px; margin-bottom: 20px; opacity: 0.3;"></i>
+            <h3 style="font-size: 20px; margin-bottom: 8px; color: var(--text-primary);">No reports yet</h3>
+            <p style="font-size: 14px;">Start a search to generate your first intelligence report.</p>
+          </div>
+        `;
         return;
       }
       
-      reportsList.innerHTML = reports.map(report => {
+      // Load full report data for previews
+      const reportsWithData = await Promise.all(
+        reports.map(async (report) => {
+          try {
+            if (report.status === 'completed') {
+              const status = await API.getSearchStatus(report.id);
+              return { ...report, result: status.result };
+            }
+            return report;
+          } catch (err) {
+            return report;
+          }
+        })
+      );
+      
+      reportsList.innerHTML = reportsWithData.map(report => {
         const date = new Date(report.created_at || report.timestamp);
         const statusColor = report.status === 'completed' ? 'var(--success)' : 
-                           report.status === 'failed' ? 'var(--error)' : 'var(--warning)';
+                           report.status === 'failed' ? 'var(--error)' : 
+                           report.status === 'running' ? 'var(--orange-primary)' : 'var(--warning)';
+        
+        const result = report.result || {};
+        const stats = result.statistics || {};
+        const entities = result.entities?.summary || {};
+        
+        // Get preview summary
+        const summary = result.report?.executive_summary || result.ai_report?.executive_summary || '';
+        const preview = summary.length > 150 ? summary.substring(0, 150) + '...' : summary;
         
         return `
-          <div class="report-card" style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 24px; cursor: pointer; transition: all 0.3s;" onclick="loadReportById('${report.id}')">
-            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px;">
-              <h3 style="font-size: 18px; font-weight: 600; color: var(--text-primary);">${report.query || 'Untitled Search'}</h3>
-              <span style="padding: 4px 12px; background: ${statusColor}20; color: ${statusColor}; border-radius: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase;">
+          <div class="report-card-enhanced" style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 24px; cursor: pointer; transition: all 0.3s; position: relative; overflow: hidden;" 
+               onclick="loadReportById('${report.id}')"
+               onmouseenter="this.style.borderColor='var(--orange-primary)'; this.style.transform='translateY(-2px)'; this.style.boxShadow='0 8px 24px rgba(255, 107, 53, 0.2)'"
+               onmouseleave="this.style.borderColor='var(--glass-border)'; this.style.transform='translateY(0)'; this.style.boxShadow='none'">
+            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 16px;">
+              <div style="flex: 1;">
+                <h3 style="font-size: 20px; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; display: flex; align-items: center; gap: 12px;">
+                  <i class="fa-solid fa-file-lines" style="color: var(--orange-primary); font-size: 18px;"></i>
+                  ${report.query || 'Untitled Search'}
+                </h3>
+                <div style="display: flex; gap: 16px; color: var(--text-secondary); font-size: 13px; margin-bottom: 12px; flex-wrap: wrap;">
+                  <span style="display: flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-layer-group"></i> ${(report.mode || 'both').toUpperCase()}
+                  </span>
+                  <span style="display: flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-clock"></i> ${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                  ${stats.scraped_sources_total ? `
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                      <i class="fa-solid fa-database"></i> ${stats.scraped_sources_total} sources
+                    </span>
+                  ` : ''}
+                </div>
+              </div>
+              <span style="padding: 6px 14px; background: ${statusColor}20; color: ${statusColor}; border-radius: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; white-space: nowrap;">
                 ${report.status}
               </span>
             </div>
-            <div style="display: flex; gap: 16px; color: var(--text-secondary); font-size: 13px; margin-bottom: 12px;">
-              <span><i class="fa-solid fa-layer-group"></i> ${report.mode || 'both'}</span>
-              <span><i class="fa-solid fa-clock"></i> ${date.toLocaleDateString()}</span>
+            
+            ${preview ? `
+              <div style="background: rgba(255, 255, 255, 0.03); border-left: 3px solid var(--orange-primary); padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+                <p style="color: var(--text-secondary); font-size: 14px; line-height: 1.6; margin: 0;">${preview}</p>
+              </div>
+            ` : ''}
+            
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-top: 16px;">
+              ${stats.results_total ? `
+                <div style="text-align: center; padding: 12px; background: rgba(255, 107, 53, 0.1); border-radius: 8px;">
+                  <div style="font-size: 20px; font-weight: 700; color: var(--orange-primary);">${stats.results_total}</div>
+                  <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; margin-top: 4px;">Results</div>
+                </div>
+              ` : ''}
+              ${entities.emails ? `
+                <div style="text-align: center; padding: 12px; background: rgba(59, 130, 246, 0.1); border-radius: 8px;">
+                  <div style="font-size: 20px; font-weight: 700; color: #3b82f6;">${entities.emails}</div>
+                  <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; margin-top: 4px;">Emails</div>
+                </div>
+              ` : ''}
+              ${entities.domains ? `
+                <div style="text-align: center; padding: 12px; background: rgba(16, 185, 129, 0.1); border-radius: 8px;">
+                  <div style="font-size: 20px; font-weight: 700; color: var(--success);">${entities.domains}</div>
+                  <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; margin-top: 4px;">Domains</div>
+                </div>
+              ` : ''}
+              ${entities.ips ? `
+                <div style="text-align: center; padding: 12px; background: rgba(139, 92, 246, 0.1); border-radius: 8px;">
+                  <div style="font-size: 20px; font-weight: 700; color: #8b5cf6;">${entities.ips}</div>
+                  <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; margin-top: 4px;">IPs</div>
+                </div>
+              ` : ''}
             </div>
-            <p style="color: var(--text-muted); font-size: 14px;">Click to view full report</p>
+            
+            <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--glass-border); display: flex; justify-content: space-between; align-items: center;">
+              <span style="color: var(--text-muted); font-size: 12px;">
+                <i class="fa-solid fa-arrow-right"></i> Click to view full report
+              </span>
+              <button onclick="event.stopPropagation(); loadReportById('${report.id}');" 
+                      style="padding: 6px 16px; background: var(--orange-primary); color: white; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s;"
+                      onmouseenter="this.style.background='var(--orange-glow)'"
+                      onmouseleave="this.style.background='var(--orange-primary)'">
+                View Report
+              </button>
+            </div>
           </div>
         `;
       }).join('');
@@ -790,7 +930,15 @@ async function loadAllReports() {
       if (badge) badge.textContent = reports.length;
     } catch (err) {
       console.error('Failed to load reports:', err);
-      reportsList.innerHTML = '<p style="color: var(--error);">Failed to load reports. Please try again.</p>';
+      reportsList.innerHTML = `
+        <div style="text-align: center; padding: 40px; color: var(--error);">
+          <i class="fa-solid fa-exclamation-triangle" style="font-size: 48px; margin-bottom: 16px;"></i>
+          <p>Failed to load reports. Please try again.</p>
+          <button onclick="loadAllReports()" style="margin-top: 16px; padding: 10px 20px; background: var(--orange-primary); color: white; border: none; border-radius: 8px; cursor: pointer;">
+            Retry
+          </button>
+        </div>
+      `;
     }
     return;
   }
@@ -959,11 +1107,7 @@ function wireToolbar() {
         
         // Save to backend and localStorage
         try {
-          await fetch(`${API.baseURL}/api/providers/select`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ provider_mode: mode }),
-          });
+          await API.selectProvider(mode);
           localStorage.setItem("donna_provider_mode", mode);
           Toast.success(`Switched to ${mode === "cloud" ? "Cloud" : "Local"} LLM`);
         } catch (err) {
@@ -1471,6 +1615,12 @@ async function init() {
   // Initialize theme
   ThemeManager.init(document.body);
   
+  // Initialize real-time analytics
+  initRealtimeAnalytics();
+  
+  // Initialize keyboard shortcuts
+  initKeyboardShortcuts();
+  
   // Wire up event listeners
   wireNav();
   wireSearchControls();
@@ -1500,7 +1650,12 @@ async function init() {
   const analyticsNav = document.querySelector('[data-view="analytics"]');
   if (analyticsNav) {
     analyticsNav.addEventListener('click', () => {
-      setTimeout(() => loadAnalytics(), 100);
+      setTimeout(() => {
+        // Initialize realtime analytics in analytics panel if not already done
+        initRealtimeAnalytics();
+        // Initialize analytics dashboard with charts
+        initAnalyticsDashboard();
+      }, 100);
     });
   }
   
@@ -1538,8 +1693,7 @@ async function init() {
   
   // Fetch provider mode from backend
   try {
-    const res = await fetch(`${API.baseURL}/api/providers`);
-    const data = await res.json();
+    const data = await API.getProviders();
     if (data.active_mode === "cloud" || data.active_mode === "local") {
       state.providerMode = data.active_mode;
     }

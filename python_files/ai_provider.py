@@ -184,7 +184,15 @@ def _call_gemini(prompt: str, model: Optional[str] = None) -> Dict[str, Any]:
     genai.configure(api_key=GEMINI_API_KEY)
     model_name = model or GEMINI_MODEL_DEFAULT
     mdl = genai.GenerativeModel(model_name)
-    resp = mdl.generate_content(prompt)
+    
+    try:
+        resp = mdl.generate_content(prompt)
+    except Exception as e:
+        error_str = str(e).lower()
+        # Check for quota/quote limit errors
+        if any(keyword in error_str for keyword in ['quota', 'quote', 'limit', 'rate limit', '429', 'resource exhausted']):
+            raise RuntimeError("API_QUOTA_LIMIT_REACHED") from e
+        raise RuntimeError(f"Gemini API error: {e}") from e
 
     if hasattr(resp, "text"):
         raw = resp.text or ""
@@ -212,22 +220,30 @@ def _call_ollama(prompt: str, model: Optional[str] = None) -> Dict[str, Any]:
         "max_tokens": 2048,
     }
 
-    resp = requests.post(url, json=payload, timeout=60)
-    resp.raise_for_status()
-    data = resp.json()
-
-    if "choices" in data and data["choices"]:
-        content = data["choices"][0].get("message", {}).get("content", "")
-    else:
-        content = str(data)
-
-    if not content.strip():
-        raise RuntimeError("Ollama returned empty content")
-
     try:
-        return _extract_json(content)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"Ollama JSON parse error: {exc}") from exc
+        # Reduced timeout to 30 seconds to fail faster and use fallback
+        resp = requests.post(url, json=payload, timeout=30)
+        resp.raise_for_status()
+        data = resp.json()
+
+        if "choices" in data and data["choices"]:
+            content = data["choices"][0].get("message", {}).get("content", "")
+        else:
+            content = str(data)
+
+        if not content.strip():
+            raise RuntimeError("Ollama returned empty content")
+
+        try:
+            return _extract_json(content)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"Ollama JSON parse error: {exc}") from exc
+    except requests.exceptions.Timeout:
+        raise RuntimeError("Ollama request timed out after 30 seconds")
+    except requests.exceptions.ConnectionError as e:
+        raise RuntimeError(f"Ollama connection error: {str(e)}")
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f"Ollama request error: {str(e)}")
 
 
 def _generate_entity_relationships(entities: Dict[str, Any]) -> str:
@@ -272,11 +288,28 @@ def _fallback_structured_report(
     statistics: Dict[str, Any],
     confidence: Dict[str, Any],
     sources: List[Dict[str, Any]],
+    scraped_content: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """Deterministic, non-LLM report for offline mode with human-readable formatting."""
     dark = [s for s in sources if s.get("type") == "dark_web"]
     surface = [s for s in sources if s.get("type") != "dark_web"]
 
+    # Try to use advanced report generator if available
+    try:
+        from python_files.advanced_report_generator import generate_ultimate_report
+        advanced_report = generate_ultimate_report(
+            query=query,
+            sources=sources,
+            scraped_content=scraped_content or {},
+            entities=entities,
+            statistics=statistics,
+            confidence=confidence,
+            metadata=metadata,
+        )
+        return advanced_report
+    except ImportError:
+        pass  # Fall back to basic report generation
+    
     # Generate human-readable executive summary
     total_results = statistics.get('results_total', 0)
     scraped_count = statistics.get('scraped_sources_total', 0)
@@ -329,6 +362,12 @@ def _fallback_structured_report(
             snippet = src.get("snippet", "")
             url = src.get("link") or src.get("url", "Unknown")
             
+            # Use scraped content if available
+            if scraped_content and url in scraped_content:
+                scraped_text = scraped_content[url]
+                if not snippet or len(scraped_text) > len(snippet):
+                    snippet = scraped_text[:500]
+            
             dark_web_findings.append({
                 "title": title[:100] if title else f"Dark Web Source #{i}",  # Limit title length
                 "summary": (
@@ -346,6 +385,12 @@ def _fallback_structured_report(
             title = src.get("title", f"Surface Web Source #{i}")
             snippet = src.get("snippet", "")
             url = src.get("link") or src.get("url", "Unknown")
+            
+            # Use scraped content if available
+            if scraped_content and url in scraped_content:
+                scraped_text = scraped_content[url]
+                if not snippet or len(scraped_text) > len(snippet):
+                    snippet = scraped_text[:500]
             
             # Create a meaningful summary
             summary = f"Found relevant information about '{query}' on surface web source. "
@@ -448,6 +493,7 @@ def generate_structured_report(
     confidence: Dict[str, Any],
     provider: Optional[str] = None,
     model: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Main entrypoint: returns a structured intelligence report dict.
@@ -473,7 +519,11 @@ def generate_structured_report(
             return _call_ollama(prompt, model=model)
         except Exception as exc:  # pragma: no cover
             print(f"[AI] Local LLM (Ollama) failed: {exc}")
-            return _fallback_structured_report(query, entities, statistics, confidence, sources)
+            return _fallback_structured_report(
+                query, entities, statistics, confidence, sources,
+                scraped_content=scraped_content if 'scraped_content' in locals() else {},
+                metadata=metadata if 'metadata' in locals() else None
+            )
 
 # Cloud mode: prefer Gemini, then fall back to Ollama
     try:
@@ -482,13 +532,25 @@ def generate_structured_report(
         print("[AI] ✅ Gemini API call successful")
         return result
     except Exception as cloud_exc:
-        print(f"[AI] ❌ Cloud LLM (Gemini) failed: {str(cloud_exc)[:200]}")
-        print("[AI] Falling back to local Ollama...")
+        error_str = str(cloud_exc).lower()
+        is_quota_error = "API_QUOTA_LIMIT_REACHED" in str(cloud_exc) or any(
+            keyword in error_str for keyword in ['quota', 'quote', 'limit', 'rate limit', '429', 'resource exhausted']
+        )
+        
+        if is_quota_error:
+            print(f"[AI] ⚠️ Cloud LLM (Gemini) quota limit reached: {str(cloud_exc)[:200]}")
+            print("[AI] Automatically switching to local Ollama...")
+        else:
+            print(f"[AI] ❌ Cloud LLM (Gemini) failed: {str(cloud_exc)[:200]}")
+            print("[AI] Falling back to local Ollama...")
+        
         try:
             result = _call_ollama(prompt, model=None)
             print("[AI] ✅ Ollama call successful")
             return result
         except Exception as local_exc:
-            print(f"[AI] ❌ Local LLM (Ollama) also failed: {str(local_exc)[:200]}")
-            print("[AI] Using deterministic fallback report")
-            return _fallback_structured_report(query, entities, statistics, confidence, sources)
+            error_msg = str(local_exc)[:200]
+            print(f"[AI] ❌ Local LLM (Ollama) failed: {error_msg}")
+            print("[AI] Using deterministic fallback report with raw scraping data")
+            # Always return fallback report - never fail completely
+            return _fallback_structured_report(query, entities, statistics, confidence, sources, scraped_content)

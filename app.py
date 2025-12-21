@@ -112,15 +112,20 @@ def _configure_redis_and_queue(app: Flask) -> None:
 
 def _configure_socketio(app: Flask) -> None:
     message_queue = app.config.get("SOCKETIO_MESSAGE_QUEUE")
+    # Allow localhost origins for development
+    cors_origins = ["http://localhost:5000", "http://127.0.0.1:5000", "http://0.0.0.0:5000"]
+    
     socketio.init_app(
         app,
         message_queue=message_queue,
-        cors_allowed_origins=["http://localhost:5000", "http://127.0.0.1:5000"],
+        cors_allowed_origins=cors_origins,
         async_mode="threading",
         logger=True,
         engineio_logger=True,
         ping_timeout=60,
         ping_interval=25,
+        allow_upgrades=True,
+        transports=['polling', 'websocket'],
     )
     
     # Store socketio in app extensions for access from background threads
@@ -353,17 +358,20 @@ def register_diagnostics_routes(app: Flask) -> None:
 if __name__ == "__main__":
     app = create_app(Config)
 
+    # Configure CORS for local development
+    cors_origins = ["http://localhost:5000", "http://127.0.0.1:5000", "http://0.0.0.0:5000"]
+    
     CORS(
         app,
         resources={
             r"/api/*": {
-                "origins": ["http://localhost:5000", "http://127.0.0.1:5000"],
+                "origins": cors_origins,
                 "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
                 "allow_headers": ["Content-Type"],
                 "supports_credentials": True,
             },
             r"/socket.io/*": {
-                "origins": ["http://localhost:5000", "http://127.0.0.1:5000"],
+                "origins": cors_origins,
                 "supports_credentials": True,
             },
         },
@@ -372,6 +380,8 @@ if __name__ == "__main__":
     register_diagnostics_routes(app)
 
     port = int(os.environ.get("PORT", 5000))
+    # Note: use_reloader can cause Socket.IO connection drops during development
+    # If you experience connection issues, set FLASK_ENV=production or disable reloader
     socketio.run(
         app,
         host="0.0.0.0",

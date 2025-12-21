@@ -12,6 +12,7 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
     """
     Main search orchestration function
     Coordinates the entire intelligence gathering process
+    Enhanced with performance monitoring and query optimization
     """
     from app import emit_search_progress
     from python_files.tor_manager import get_tor_manager
@@ -24,8 +25,13 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
     )
     from python_files.ai_provider import generate_structured_report
     from python_files.config import Config
+    from python_files.performance_monitor import track_operation, get_performance_monitor
     
     logger.info(f"Search orchestrator starting: {search_id} | Query: '{query}' | Mode: {mode}")
+    
+    # Track overall search performance
+    perf_tracker = track_operation("full_search", {"query": query, "mode": mode, "search_id": search_id})
+    perf_tracker.__enter__()
     
     tor_manager = None
     all_results: List[Dict[str, Any]] = []
@@ -142,15 +148,49 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             except Exception as e:
                 logger.error(f"[{search_id}] Surface web search error: {e}", exc_info=True)
         
-        # Normalize and deduplicate results
-        all_results = normalize_results(all_results)
+        # Search deep web sources (databases, APIs, specialized sources)
+        if mode in ['surface', 'both']:
+            emit_search_progress(search_id, {
+                'phase': 'searching',
+                'progress': 38,
+                'message': 'Querying deep web sources (databases, APIs)...',
+                'status': 'running'
+            })
+            try:
+                from python_files.advanced_scraper import search_deep_web
+                deep_web_results = search_deep_web(query, sources=["github", "archive"])
+                if deep_web_results:
+                    all_results.extend(deep_web_results)
+                    logger.info(f"[{search_id}] Found {len(deep_web_results)} deep web results")
+            except Exception as e:
+                logger.debug(f"[{search_id}] Deep web search error (non-critical): {e}")
+                # Deep web is optional, don't fail the search
+        
+        # Normalize and deduplicate results, with relevance scoring
+        all_results = normalize_results(all_results, query=query)
+        
+        # Filter out low-relevance results (less aggressive filtering)
+        # Only filter if we have many results, and use a lower threshold
+        if all_results and len(all_results) > 20:
+            # For many results, keep top 70% or minimum 0.2 relevance
+            all_results.sort(key=lambda x: x.get("relevance_score", 0), reverse=True)
+            threshold_index = int(len(all_results) * 0.3)  # Keep top 70%
+            threshold = max(0.2, all_results[threshold_index].get("relevance_score", 0) if threshold_index < len(all_results) else 0.2)
+            all_results = [r for r in all_results if r.get("relevance_score", 0) >= threshold]
+            logger.info(f"[{search_id}] Filtered to {len(all_results)} relevant results (threshold: {threshold:.2f})")
+        elif all_results and len(all_results) > 5:
+            # For medium results, only filter very low scores (< 0.15)
+            all_results = [r for r in all_results if r.get("relevance_score", 0) >= 0.15]
+            logger.info(f"[{search_id}] Filtered to {len(all_results)} relevant results (threshold: 0.15)")
+        # For 5 or fewer results, keep all of them
         
         emit_search_progress(search_id, {
             'phase': 'searching',
             'progress': 40,
             'message': f'Found {len(all_results)} total results',
             'status': 'running',
-            'results_count': len(all_results)
+            'results_count': len(all_results),
+            'sources': all_results[:50]  # Send initial results with relevance scores
         })
         
         if not all_results:
@@ -158,10 +198,33 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             emit_search_progress(search_id, {
                 'phase': 'searching',
                 'progress': 40,
-                'message': 'No results found, generating minimal report...',
+                'message': 'No results from primary search, trying Google fallback...',
                 'status': 'running',
                 'results_count': 0
             })
+            
+            # Last resort: Try Google fallback search
+            try:
+                from python_files.scraper import search_google_fallback
+                logger.info(f"[{search_id}] Attempting Google fallback search")
+                google_results, google_content = search_google_fallback(query, limit=10)
+                if google_results:
+                    all_results.extend(google_results)
+                    # Normalize Google results too
+                    all_results = normalize_results(all_results, query=query)
+                    scraped_content.update(google_content)
+                    logger.info(f"[{search_id}] Google fallback found {len(google_results)} results")
+                    emit_search_progress(search_id, {
+                        'phase': 'searching',
+                        'progress': 40,
+                        'message': f'Google fallback found {len(all_results)} results',
+                        'status': 'running',
+                        'results_count': len(all_results)
+                    })
+                else:
+                    logger.warning(f"[{search_id}] Google fallback also returned no results")
+            except Exception as e:
+                logger.error(f"[{search_id}] Google fallback error: {e}", exc_info=True)
         
         # Phase 3: Scraping (40-65%)
         emit_search_progress(search_id, {
@@ -172,13 +235,19 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         })
         logger.info(f"[{search_id}] Phase 3: Scraping sources")
         
-        # Initialize scraped_content to avoid errors
-        scraped_content = {}
-        sources = []
+        # Initialize scraped_content if not already set (may have been populated by Google fallback)
+        if not scraped_content:
+            scraped_content = {}
+        if not sources:
+            sources = []
         
         if all_results:
-            # Limit scraping to top results to avoid timeout
-            max_scrape = min(len(all_results), 20)
+            # Scrape more results, prioritizing by relevance
+            # Sort by relevance if not already sorted
+            all_results.sort(key=lambda x: x.get("relevance_score", 0), reverse=True)
+            
+            # Scrape top relevant results (increase from 20 to 30 for better coverage)
+            max_scrape = min(len(all_results), 30)
             results_to_scrape = all_results[:max_scrape]
             
             emit_search_progress(search_id, {
@@ -217,7 +286,8 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             'progress': 65,
             'message': f'Completed scraping {len(scraped_content)} sources',
             'status': 'running',
-            'scraped_count': len(scraped_content)
+            'scraped_count': len(scraped_content),
+            'sources': sources[:30]  # Send sources with relevance scores for analytics
         })
         
         # Phase 4: Data Processing (65-80%)
@@ -230,11 +300,31 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         logger.info(f"[{search_id}] Phase 4: Processing data")
         
         # Extract entities
-        entities = extract_entities(scraped_content)
-        logger.info(f"[{search_id}] Extracted entities: {len(entities.get('emails', []))} emails, "
-                   f"{len(entities.get('domains', []))} domains, "
-                   f"{len(entities.get('ips', []))} IPs, "
-                   f"{len(entities.get('hashes', []))} hashes")
+        with track_operation("extract_entities", {"sources_count": len(scraped_content)}):
+            entities = extract_entities(scraped_content)
+            logger.info(f"[{search_id}] Extracted entities: {len(entities.get('emails', []))} emails, "
+                       f"{len(entities.get('domains', []))} domains, "
+                       f"{len(entities.get('ips', []))} IPs, "
+                       f"{len(entities.get('hashes', []))} hashes")
+        
+        # Advanced entity relationship analysis
+        try:
+            from python_files.entity_relationships import build_entity_graph, analyze_entity_patterns, find_entity_clusters
+            entity_graph = build_entity_graph(entities, sources)
+            entity_patterns = analyze_entity_patterns(entities)
+            entity_clusters = find_entity_clusters(entities, sources)
+            
+            # Add to entities dict
+            entities["relationships"] = entity_graph
+            entities["patterns"] = entity_patterns
+            entities["clusters"] = entity_clusters
+            
+            logger.info(f"[{search_id}] Found {len(entity_clusters)} entity clusters and {len(entity_graph.get('email_to_domain', []))} relationships")
+        except Exception as e:
+            logger.warning(f"[{search_id}] Entity relationship analysis failed: {e}")
+            entities["relationships"] = {}
+            entities["patterns"] = {}
+            entities["clusters"] = []
         
         # Aggregate statistics
         statistics = aggregate_statistics(sources, scraped_content, entities)
@@ -247,7 +337,8 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             'progress': 80,
             'message': 'Data processing complete',
             'status': 'running',
-            'entities_count': sum(len(v) if isinstance(v, list) else 0 for v in entities.values())
+            'entities_count': sum(len(v) if isinstance(v, list) else 0 for v in entities.values()),
+            'sources': sources[:30]  # Send processed sources with relevance
         })
         
         # Phase 5: AI Report Generation (80-95%)
@@ -260,6 +351,11 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         logger.info(f"[{search_id}] Phase 5: Generating AI report")
         
         provider_mode = advanced.get('provider_mode', 'cloud')
+        ai_report = None
+        
+        # Prepare metadata if available
+        metadata = getattr(run_search, '_metadata', None) if hasattr(run_search, '_metadata') else None
+        
         try:
             ai_report = generate_structured_report(
                 query=query,
@@ -268,13 +364,36 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
                 entities=entities,
                 statistics=statistics,
                 confidence=confidence,
-                provider=provider_mode
+                provider=provider_mode,
+                metadata=metadata
             )
             logger.info(f"[{search_id}] AI report generated successfully")
         except Exception as e:
-            logger.error(f"[{search_id}] AI report generation error: {e}", exc_info=True)
-            # Use fallback report structure
-            ai_report = {
+            error_msg = str(e)[:200]
+            logger.error(f"[{search_id}] AI report generation error: {error_msg}", exc_info=True)
+            
+            # Update progress to show we're using fallback
+            emit_search_progress(search_id, {
+                'phase': 'ai_analysis',
+                'progress': 90,
+                'message': 'AI processing unavailable, generating advanced report from raw data...',
+                'status': 'running'
+            })
+            logger.info(f"[{search_id}] Falling back to advanced structured report from raw data")
+            
+            # Always create a report from raw data - never fail completely
+            from python_files.ai_provider import _fallback_structured_report
+            try:
+                ai_report = _fallback_structured_report(
+                    query, entities, statistics, confidence, sources,
+                    scraped_content=scraped_content,
+                    metadata=metadata if 'metadata' in locals() else None
+                )
+                logger.info(f"[{search_id}] Fallback report created successfully")
+            except Exception as fallback_error:
+                logger.error(f"[{search_id}] Fallback report creation error: {fallback_error}", exc_info=True)
+                # Last resort: minimal report structure
+                ai_report = {
                 'executive_summary': f'Analysis for query "{query}" found {statistics.get("results_total", 0)} results.',
                 'methodology': {
                     'overview': 'Automated search and scraping',
@@ -304,7 +423,121 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
                     'credibility': 'medium',
                     'accessed_at': 'unknown'
                 } for s in sources[:100]]
-            }
+                }
+        
+        # Ensure we always have a report
+        if not ai_report:
+            logger.warning(f"[{search_id}] No AI report generated, creating minimal report")
+            from python_files.ai_provider import _fallback_structured_report
+            ai_report = _fallback_structured_report(query, entities, statistics, confidence, sources, scraped_content)
+        
+        # If still no report and no results, create a minimal report with Google fallback
+        if not ai_report and not all_results:
+            logger.warning(f"[{search_id}] No results and AI failed, attempting final Google search")
+            try:
+                from python_files.scraper import search_google_fallback
+                google_results, google_content = search_google_fallback(query, limit=5)
+                if google_results:
+                    # Re-process with Google results
+                    all_results = google_results
+                    scraped_content = google_content
+                    sources = google_results
+                    
+                    # Re-extract entities from Google content
+                    entities = extract_entities(scraped_content)
+                    statistics = aggregate_statistics(sources, scraped_content, entities)
+                    confidence = build_confidence_scores(entities, statistics)
+                    
+                    # Try to generate report again with Google data
+                    try:
+                        ai_report = generate_structured_report(
+                            query=query,
+                            sources=sources,
+                            scraped_content=scraped_content,
+                            entities=entities,
+                            statistics=statistics,
+                            confidence=confidence,
+                            provider='local'  # Try local first to avoid quota issues
+                        )
+                    except:
+                        from python_files.ai_provider import _fallback_structured_report
+                        ai_report = _fallback_structured_report(
+                    query, entities, statistics, confidence, sources,
+                    scraped_content=scraped_content,
+                    metadata=metadata if 'metadata' in locals() else None
+                )
+                else:
+                    # Last resort: create a minimal report with query info
+                    ai_report = {
+                        'executive_summary': (
+                            f"Search for '{query}' was executed but no results were found from any search engine. "
+                            "This may indicate that the search term is not present in indexed sources, "
+                            "or the search engines may have rate-limited or blocked the request. "
+                            "Please try different search terms or check back later."
+                        ),
+                        'methodology': {
+                            'overview': 'Multiple search engines were queried including fallback methods',
+                            'dark_web_sources': '0 sources',
+                            'surface_web_sources': '0 sources',
+                            'timeframe': 'Current search session',
+                            'limitations': ['No results found from any search engine', 'All fallback methods exhausted']
+                        },
+                        'dark_web_findings': [],
+                        'surface_web_findings': [{
+                            'title': 'No Results Found',
+                            'summary': f"Search for '{query}' did not return any results.",
+                            'evidence_snippet': 'No sources were discovered during the search process.',
+                            'source_ref': 'DONNA AI Search System',
+                            'confidence': 'low'
+                        }],
+                        'extracted_data': {'emails': [], 'domains': [], 'ips': [], 'hashes': [], 'other': []},
+                        'pattern_analysis': {
+                            'timeline': 'No temporal data available',
+                            'source_map': 'No sources discovered',
+                            'entity_graph': 'No entities extracted'
+                        },
+                        'low_confidence_signals': ['No results found from any search method'],
+                        'source_index': [],
+                        'recommendations': [
+                            'Try different search terms or keywords',
+                            'Check if the search term is spelled correctly',
+                            'Consider using more general or specific terms'
+                        ]
+                    }
+            except Exception as e:
+                logger.error(f"[{search_id}] Final Google fallback error: {e}", exc_info=True)
+                # Create absolute minimal report
+                ai_report = {
+                    'executive_summary': f"Search for '{query}' completed but encountered errors. Please try again.",
+                    'methodology': {'overview': 'Search attempted with multiple methods'},
+                    'dark_web_findings': [],
+                    'surface_web_findings': [],
+                    'extracted_data': {'emails': [], 'domains': [], 'ips': [], 'hashes': [], 'other': []},
+                    'pattern_analysis': {'timeline': '', 'source_map': '', 'entity_graph': ''},
+                    'low_confidence_signals': [],
+                    'source_index': [],
+                    'recommendations': ['Please try the search again']
+                }
+        
+        # Final validation: ensure ai_report exists and is valid
+        if not ai_report:
+            logger.error(f"[{search_id}] CRITICAL: No AI report generated, creating emergency fallback")
+            from python_files.ai_provider import _fallback_structured_report
+            ai_report = _fallback_structured_report(query, entities, statistics, confidence, sources, scraped_content)
+        
+        # Ensure ai_report has required fields
+        if not isinstance(ai_report, dict):
+            logger.error(f"[{search_id}] CRITICAL: AI report is not a dict, creating fallback")
+            from python_files.ai_provider import _fallback_structured_report
+            ai_report = _fallback_structured_report(query, entities, statistics, confidence, sources, scraped_content)
+        
+        # Ensure required fields exist
+        if 'executive_summary' not in ai_report:
+            ai_report['executive_summary'] = f'Intelligence analysis for query "{query}" completed. Found {statistics.get("results_total", 0)} results.'
+        if 'surface_web_findings' not in ai_report:
+            ai_report['surface_web_findings'] = []
+        if 'dark_web_findings' not in ai_report:
+            ai_report['dark_web_findings'] = []
         
         emit_search_progress(search_id, {
             'phase': 'ai_analysis',
@@ -314,22 +547,51 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         })
         
         # Build final result structure
-        result = {
-            'query': query,
-            'mode': mode,
-            'search_id': search_id,
-            'statistics': statistics,
-            'entities': entities,
-            'confidence': confidence,
-            'sources': sources[:100],  # Limit to top 100 sources
-            'scraped_content_count': len(scraped_content),
-            'ai_report': ai_report,
-            'report': ai_report,  # Also include as 'report' for frontend compatibility
-            'summary': ai_report.get('executive_summary', f'Intelligence report for query: "{query}"'),
-            'findings': _format_findings_for_ui(ai_report),
-            'timeline': _extract_timeline(ai_report),
-            'recommendations': _extract_recommendations(ai_report, entities, statistics)
-        }
+        try:
+            result = {
+                'query': query,
+                'mode': mode,
+                'search_id': search_id,
+                'statistics': statistics,
+                'entities': entities,
+                'confidence': confidence,
+                'sources': sources[:100],  # Limit to top 100 sources
+                'scraped_content_count': len(scraped_content),
+                'ai_report': ai_report,
+                'report': ai_report,  # Also include as 'report' for frontend compatibility
+                'summary': ai_report.get('executive_summary', f'Intelligence report for query: "{query}"'),
+                'findings': _format_findings_for_ui(ai_report),
+                'timeline': _extract_timeline(ai_report),
+                'recommendations': _extract_recommendations(ai_report, entities, statistics)
+            }
+            logger.info(f"[{search_id}] Final result structure created with {len(result.get('sources', []))} sources")
+        except Exception as e:
+            logger.error(f"[{search_id}] Error building final result structure: {e}", exc_info=True)
+            # Create minimal result structure
+            result = {
+                'query': query,
+                'mode': mode,
+                'search_id': search_id,
+                'statistics': statistics,
+                'entities': entities,
+                'confidence': confidence,
+                'sources': sources[:100],
+                'scraped_content_count': len(scraped_content),
+                'ai_report': ai_report,
+                'report': ai_report,
+                'summary': ai_report.get('executive_summary', f'Report for query: "{query}"'),
+                'findings': [],
+                'timeline': [{'date': 'Current', 'event': 'Search completed'}],
+                'recommendations': []
+            }
+        
+        # Add performance metrics to result
+        try:
+            perf_stats = get_performance_monitor().get_stats()
+            result['performance_metrics'] = perf_stats
+            logger.info(f"[{search_id}] Performance metrics collected: {list(perf_stats.keys())}")
+        except Exception as e:
+            logger.warning(f"[{search_id}] Could not collect performance metrics: {e}")
         
         # Phase 6: Completed (100%)
         emit_search_progress(search_id, {
@@ -342,6 +604,7 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         
         logger.info(f"[{search_id}] Search completed successfully - {statistics.get('results_total', 0)} results, "
                    f"{len(scraped_content)} scraped, {sum(len(v) if isinstance(v, list) else 0 for v in entities.values())} entities")
+        
         return result
         
     except Exception as e:
@@ -351,8 +614,18 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             'progress': 0,
             'message': f'Search failed: {str(e)}'
         })
+        # Finish performance tracking on error
+        try:
+            perf_tracker.__exit__(type(e), e, None)
+        except:
+            pass
         raise
     finally:
+        # Finish performance tracking
+        try:
+            perf_tracker.__exit__(None, None, None)
+        except:
+            pass
         # Cleanup: Tor manager shutdown is handled by global manager lifecycle
         pass
 

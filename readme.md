@@ -25,8 +25,9 @@ Modern **dark web + surface web** intelligence gathering platform with real-time
 
 ### **Real-Time Processing**
 - ⚡ **WebSocket Streaming**: Live progress updates during search execution
-- 🔄 **Background Jobs**: Non-blocking search processing with Redis Queue (RQ)
+- 🔄 **Background Jobs**: Non-blocking search processing using threading (Windows-compatible)
 - 📈 **Progress Tracking**: Phase-by-phase status updates (Initializing → Searching → Scraping → Processing → AI Analysis)
+- 🔧 **Optional RQ Support**: Redis Queue worker available for distributed processing
 
 ### **Advanced Capabilities**
 - 🛡️ **Tor Integration**: Automatic Tor circuit management with embedded Tor support
@@ -47,20 +48,21 @@ Modern **dark web + surface web** intelligence gathering platform with real-time
     ┌────┴─────────────────────────┐
     │                               │
 ┌───▼────────┐            ┌────────▼─────┐
-│   Redis    │            │  RQ Workers   │
-│   Queue    │◄──────────►│  (worker.py)  │
+│   Redis    │            │ Background    │
+│   Queue    │◄──────────►│ Tasks (thread)│
+│ (optional) │            │ (tasks.py)    │
 └────────────┘            └────────┬──────┘
                                    │
                           ┌────────▼──────────┐
                           │ Search Orchestrator│
-                          │ (search_orchestr.) │
+                          │(search_orchestr.)  │
                           └────────┬───────────┘
                                    │
             ┌──────────────────────┼──────────────────────┐
             │                      │                      │
       ┌─────▼──────┐      ┌───────▼────────┐    ┌───────▼──────┐
       │   Scraper   │      │  Tor Manager   │    │ AI Provider  │
-      │ (scraper.py)│      │(tor_manager.py)│    │(ai_provider.)│
+      │(scraper.py) │      │(tor_manager.py)│    │(ai_provider.)│
       └─────────────┘      └────────────────┘    └──────────────┘
             │                      │                      │
       ┌─────▼──────────────────────▼──────────────────────▼─────┐
@@ -74,16 +76,18 @@ Modern **dark web + surface web** intelligence gathering platform with real-time
 | Component | Purpose |
 |-----------|---------|
 | `app.py` | Flask application factory, Socket.IO integration, session management |
-| `routes.py` | REST API endpoints for search, status, history, exports |
-| `worker.py` | RQ worker process for background job execution |
-| `search_orchestrator.py` | Main search coordination and workflow management |
-| `scraper.py` | Web scraping engine with anti-detection and concurrent fetching |
-| `tor_manager.py` | Tor circuit management, health monitoring, embedded Tor support |
-| `ai_provider.py` | Multi-provider AI integration (Gemini, Ollama, fallback) |
-| `data_processor.py` | Entity extraction, pattern analysis, confidence scoring |
-| `exporter.py` | Report export in PDF, Markdown, JSON, CSV formats |
-| `models.py` | Data models and in-memory storage layer |
-| `config.py` | Centralized configuration management |
+| `python_files/routes.py` | REST API endpoints for search, status, history, exports |
+| `python_files/worker.py` | RQ worker process for background job execution (optional) |
+| `python_files/tasks.py` | Background task functions using threading (Windows-compatible) |
+| `python_files/search_orchestrator.py` | Main search coordination and workflow management |
+| `python_files/scraper.py` | Web scraping engine with anti-detection and concurrent fetching |
+| `python_files/tor_manager.py` | Tor circuit management, health monitoring, embedded Tor support |
+| `python_files/ai_provider.py` | Multi-provider AI integration (Gemini, Ollama, fallback) |
+| `python_files/data_processor.py` | Entity extraction, pattern analysis, confidence scoring |
+| `python_files/exporter.py` | Report export in PDF, Markdown, JSON, CSV formats |
+| `python_files/models.py` | Data models and in-memory storage layer |
+| `python_files/config.py` | Centralized configuration management |
+| `python_files/utils.py` | Utility functions and helpers |
 
 ---
 
@@ -108,7 +112,7 @@ DONNA AI includes powerful batch scripts for Windows that automate the entire se
 
 ```cmd
 # 1. Clone the repository
-git clone https://github.com/itslaks/DONNA_AI.git
+git clone https://github.com/yourusername/donna-ai.git
 cd donna-ai
 
 # 2. Run system check (checks all prerequisites)
@@ -132,13 +136,16 @@ That's it! The system will automatically:
 
 #### **📜 Available Batch Scripts**
 
+All batch scripts are located in the `starter files/` directory.
+
 | Script | Description | Usage |
 |--------|-------------|-------|
-| **`check_system.bat`** | Validates all system requirements | Run before first use |
-| **`start_all.bat`** | Starts all services (Redis, Tor, Worker, Flask) | One-click startup |
-| **`start_worker.bat`** | Starts only the RQ worker | Manual worker control |
-| **`start_app.bat`** | Starts only Flask application | Manual Flask control |
-| **`stop_all.bat`** | Stops all DONNA AI services | Clean shutdown |
+| **`starter files/check_system.bat`** | Validates all system requirements | Run before first use |
+| **`starter files/start_all.bat`** | Starts all services (Redis, Tor, Worker, Flask) | One-click startup |
+| **`starter files/start_worker.bat`** | Starts only the RQ worker (optional) | Manual worker control |
+| **`starter files/start_app.bat`** | Starts only Flask application | Manual Flask control |
+| **`starter files/stop_all.bat`** | Stops all DONNA AI services | Clean shutdown |
+| **`starter files/check_health.bat`** | Health check for all services | Diagnostic tool |
 
 ---
 
@@ -147,7 +154,13 @@ That's it! The system will automatically:
 ##### **Step 1: System Check**
 
 ```cmd
+cd "starter files"
 check_system.bat
+```
+
+Or from project root:
+```cmd
+"starter files\check_system.bat"
 ```
 
 **What it checks:**
@@ -197,7 +210,13 @@ Tests Failed: 0
 ##### **Step 2: Start All Services**
 
 ```cmd
+cd "starter files"
 start_all.bat
+```
+
+Or from project root:
+```cmd
+"starter files\start_all.bat"
 ```
 
 **What it does:**
@@ -283,16 +302,19 @@ Press Ctrl+C to stop the worker.
 
 **Start Worker Only:**
 ```cmd
+cd "starter files"
 start_worker.bat
 ```
 
 **Start Flask App Only:**
 ```cmd
+cd "starter files"
 start_app.bat
 ```
 
 **Stop All Services:**
 ```cmd
+cd "starter files"
 stop_all.bat
 ```
 
@@ -324,7 +346,7 @@ redis-server
 **Solution 3: Use Docker**
 ```cmd
 docker run -d -p 6379:6379 redis
-# Then run: start_all.bat
+# Then run: cd "starter files" && start_all.bat
 ```
 
 ---
@@ -336,7 +358,7 @@ docker run -d -p 6379:6379 redis
 1. Download from: https://www.torproject.org/download/
 2. Install to default location
 3. Close Tor Browser (don't need it running)
-4. Run: start_all.bat
+4. Run: cd "starter files" && start_all.bat
 ```
 
 **Solution 2: Use Embedded Tor**
@@ -366,6 +388,7 @@ type logs\worker_YYYYMMDD.log
 
 # 3. Restart worker
 # Close worker window (Ctrl+C)
+cd "starter files"
 start_worker.bat
 
 # 4. Check Redis connection
@@ -391,6 +414,7 @@ taskkill /PID <PID> /F
 PORT=5001
 
 # Then restart
+cd "starter files"
 stop_all.bat
 start_all.bat
 ```
@@ -402,7 +426,7 @@ start_all.bat
 #### **1. Clone Repository**
 
 ```bash
-git clone https://github.com/itslaks/DONNA_AI.git
+git clone https://github.com/yourusername/donna-ai.git
 cd donna-ai
 ```
 
@@ -495,11 +519,12 @@ brew services start tor
 # Windows - see Windows setup above
 ```
 
-#### **7. Start RQ Worker**
+#### **7. Start RQ Worker (Optional)**
 
 ```bash
 # In a new terminal (with venv activated)
-python worker.py
+# Note: The system uses threading by default, RQ worker is optional
+python python_files/worker.py
 ```
 
 #### **8. Start Flask Application**
@@ -558,19 +583,25 @@ Open your browser to: **http://localhost:5000**
 
 ```cmd
 # Single command to start everything
+cd "starter files"
 start_all.bat
+```
+
+Or from project root:
+```cmd
+"starter files\start_all.bat"
 ```
 
 **What happens:**
 1. ✅ Checks system status
 2. ✅ Starts Redis (if needed)
 3. ✅ Starts Tor (if available)
-4. ✅ Launches worker in background
+4. ✅ Launches RQ worker in background (optional - system uses threading by default)
 5. ✅ Opens Flask app
 6. ✅ Opens browser automatically
 
-**You'll see TWO windows:**
-- **Worker Window**: Background job processing (minimize this)
+**You'll see windows for:**
+- **Worker Window** (if RQ worker is started): Background job processing (minimize this)
 - **Flask Window**: Web server logs (minimize this)
 
 #### **Using the Platform**
@@ -585,6 +616,7 @@ start_all.bat
 
 ```cmd
 # Clean shutdown of all services
+cd "starter files"
 stop_all.bat
 ```
 
@@ -827,7 +859,7 @@ pytest --cov=. --cov-report=html
 ### **Run Specific Test File**
 
 ```bash
-pytest tests/test_scraper.py -v
+pytest tests/test_data_processor.py -v
 ```
 
 ---
@@ -843,10 +875,10 @@ pytest tests/test_scraper.py -v
 **Solution:**
 ```cmd
 # Run from the correct directory
-cd C:\path\to\donna-ai
+cd C:\path\to\donna-ai\starter files
 
 # Or use full path
-C:\path\to\donna-ai\start_all.bat
+C:\path\to\donna-ai\starter files\start_all.bat
 ```
 
 ---
@@ -861,6 +893,7 @@ C:\path\to\donna-ai\start_all.bat
 Set-ExecutionPolicy RemoteSigned -Scope CurrentUser
 
 # Then try again
+cd "starter files"
 start_all.bat
 ```
 
@@ -922,8 +955,9 @@ docker run -d -p 6379:6379 --name redis redis
 2. Verify Redis connection: Worker logs should show "Connected to Redis"
 3. Check for errors in worker terminal
 4. Restart worker: 
-   - Windows: Close worker window, run `start_worker.bat`
-   - Linux/macOS: `Ctrl+C` then `python worker.py`
+   - Windows: Close worker window, run `cd "starter files" && start_worker.bat`
+   - Linux/macOS: `Ctrl+C` then `python python_files/worker.py`
+   - Note: The system uses threading by default, so RQ worker is optional
 
 ---
 
@@ -984,7 +1018,7 @@ docker run -d -p 6379:6379 --name redis redis
 
 ### **Custom Search Engines**
 
-Edit `scraper.py` to add custom search engines:
+Edit `python_files/scraper.py` to add custom search engines:
 
 ```python
 DARK_WEB_ENGINES = [
@@ -1072,7 +1106,9 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 📞 Support
 
-- **Issues**: [GitHub Issues](https://github.com/itslaks/DONNA_AI/issues)
+- **Issues**: [GitHub Issues](https://github.com/yourusername/donna-ai/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/yourusername/donna-ai/discussions)
+- **Documentation**: [Wiki](https://github.com/yourusername/donna-ai/wiki)
 
 ---
 
@@ -1093,10 +1129,631 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ---
 
-⚠️ Disclaimer: This tool is intended for legitimate OSINT research, security analysis, and lawful intelligence gathering only. Users are responsible for complying with all applicable laws and regulations. The developers assume no liability for misuse.
+## 📋 Quick Reference
+
+### **Command Cheat Sheet**
+
+#### **Windows**
+```cmd
+cd "starter files"
+check_system.bat      # Check prerequisites
+start_all.bat         # Start everything
+start_worker.bat      # Start worker only (optional)
+start_app.bat         # Start Flask only
+stop_all.bat          # Stop all services
+```
+
+#### **Linux/macOS**
+```bash
+source venv/bin/activate   # Activate venv
+python python_files/worker.py  # Start worker (optional)
+python app.py              # Start Flask app
+redis-cli ping            # Test Redis
+curl http://localhost:5000/diag/health  # Health check
+```
+
+### **File Structure**
+```
+donna-ai/
+├── app.py                    # Flask application entry point
+├── requirements.txt         # Python dependencies
+├── .env                     # Configuration (create this)
+│
+├── python_files/            # Core Python modules
+│   ├── __init__.py
+│   ├── routes.py           # REST API endpoints
+│   ├── worker.py           # RQ worker (optional)
+│   ├── tasks.py            # Background task functions
+│   ├── config.py           # Configuration management
+│   ├── search_orchestrator.py  # Search coordination
+│   ├── scraper.py          # Web scraping engine
+│   ├── tor_manager.py      # Tor circuit management
+│   ├── ai_provider.py      # AI integration (Gemini/Ollama)
+│   ├── data_processor.py   # Entity extraction & analysis
+│   ├── exporter.py         # Report export functions
+│   ├── models.py           # Data models & storage
+│   └── utils.py            # Utility functions
+│
+├── starter files/          # Windows batch scripts
+│   ├── start_all.bat       # 🪟 Start everything
+│   ├── start_worker.bat    # 🪟 Start worker only
+│   ├── start_app.bat      # 🪟 Start Flask only
+│   ├── stop_all.bat        # 🪟 Stop all services
+│   ├── check_system.bat    # 🪟 System check
+│   └── check_health.bat    # 🪟 Health check
+│
+├── static/                 # Frontend assets
+│   ├── css/
+│   ├── js/
+│   └── images/
+│
+├── templates/              # HTML templates
+│   ├── index.html
+│   └── errors/
+│       ├── 404.html
+│       └── 500.html
+│
+├── api/                    # API blueprint (legacy)
+│   └── __init__.py
+│
+├── tests/                  # Test files
+│   └── test_data_processor.py
+│
+└── logs/                   # Auto-generated logs
+```
+
+---
+
+## 🎓 Learning Resources
+
+### **OSINT Fundamentals**
+- [OSINT Framework](https://osintframework.com/) - Comprehensive OSINT tool catalog
+- [Bellingcat's Online Investigation Toolkit](https://bit.ly/bcattools) - Verification and investigation tools
+- [IntelTechniques](https://inteltechniques.com/) - OSINT training and resources
+
+### **Dark Web Research**
+- [Tor Project Documentation](https://www.torproject.org/docs/) - Official Tor documentation
+- [Dark Web OSINT Tools](https://github.com/apurvsinghgautam/dark-web-osint-tools) - Curated tool list
+- [Ahmia](https://ahmia.fi/) - Dark web search engine
+
+### **Python & Web Scraping**
+- [Beautiful Soup Documentation](https://www.crummy.com/software/BeautifulSoup/bs4/doc/) - HTML/XML parsing
+- [Requests Documentation](https://requests.readthedocs.io/) - HTTP library
+- [Flask Documentation](https://flask.palletsprojects.com/) - Web framework
+
+### **AI & LLMs**
+- [Google Gemini API Docs](https://ai.google.dev/docs) - Gemini integration
+- [Ollama Documentation](https://ollama.ai/docs) - Local LLM setup
+- [Prompt Engineering Guide](https://www.promptingguide.ai/) - Effective AI prompting
+
+---
+
+## 🔬 Technical Details
+
+### **Search Pipeline Flow**
+
+```
+1. User Submits Query
+   ↓
+2. Flask API receives request → Starts background thread
+   ↓
+3. Background thread executes search_task() from tasks.py
+   ↓
+4. Search Orchestrator initializes
+   ├─ Initialize Tor Manager (if dark web mode)
+   ├─ Establish Tor circuit
+   └─ Send progress update (2%)
+   ↓
+5. Execute Searches (10-25%)
+   ├─ Dark Web Search (Tor-enabled)
+   │  ├─ Query .onion search engines
+   │  ├─ Extract result links
+   │  └─ Send progress update (15%)
+   └─ Surface Web Search (direct)
+      ├─ Query DuckDuckGo & others
+      ├─ Extract result links
+      └─ Send progress update (25%)
+   ↓
+6. Normalize & Deduplicate Results (25%)
+   ↓
+7. Batch Scraping (30-45%)
+   ├─ Concurrent fetching (8-16 threads)
+   ├─ Extract main content with BeautifulSoup
+   ├─ Apply anti-detection headers
+   └─ Send progress updates
+   ↓
+8. Data Processing (55%)
+   ├─ Entity extraction (regex-based)
+   │  ├─ Emails
+   │  ├─ IP addresses
+   │  ├─ Domains
+   │  └─ File hashes
+   ├─ Statistics aggregation
+   └─ Confidence scoring
+   ↓
+9. AI Report Generation (70%)
+   ├─ Build unified prompt
+   ├─ Try Cloud LLM (Gemini)
+   │  ├─ Success → Parse JSON response
+   │  └─ Fail → Fallback to Local LLM
+   ├─ Try Local LLM (Ollama)
+   │  ├─ Success → Parse JSON response
+   │  └─ Fail → Deterministic fallback
+   └─ Structure final report
+   ↓
+10. Finalize & Store (100%)
+    ├─ Save to models/database
+    ├─ Send completion event via Socket.IO
+    └─ Return full results to frontend
+```
+
+### **Tor Circuit Management**
+
+```python
+# Automatic circuit lifecycle:
+
+1. Detection Phase
+   ├─ Scan ports [9050, 9150, 9151, 9052]
+   ├─ Check if port is open
+   └─ Verify with check.torproject.org API
+
+2. Connection Phase
+   ├─ Found existing Tor → Use it
+   └─ No Tor found → Start embedded Tor
+      ├─ Locate tor executable
+      ├─ Generate torrc config
+      ├─ Start process
+      └─ Wait for bootstrap (60s timeout)
+
+3. Health Monitoring
+   ├─ Background thread checks every 120s
+   ├─ Verify circuit with API call
+   ├─ Track consecutive failures
+   └─ Attempt recovery if unhealthy
+
+4. Circuit Renewal
+   ├─ Send NEWNYM signal via control port
+   ├─ Or reconnect if control unavailable
+   └─ Update circuit timestamp
+```
+
+### **AI Provider Fallback Chain**
+
+```
+User selects provider mode
+         ↓
+    ┌────┴────┐
+    │         │
+  cloud     local
+    │         │
+    ↓         ↓
+ Gemini    Ollama
+    │         │
+    ├─ Success → Return structured JSON
+    │
+    ├─ Fail ──→ Try Ollama
+    │           │
+    │           ├─ Success → Return JSON
+    │           │
+    │           └─ Fail ──→ Deterministic Fallback
+    │                      (Regex-based report)
+    │
+    └─ All modes arrive here if needed:
+       Deterministic Report Generator
+       ├─ Entity lists
+       ├─ Source metadata
+       ├─ Basic statistics
+       └─ No AI synthesis
+```
+
+---
+
+## 🌟 Best Practices
+
+### **For OSINT Researchers**
+
+1. **Always verify sources** - Cross-reference findings across multiple sources
+2. **Document methodology** - Export reports with full source attribution
+3. **Use appropriate modes**:
+   - Dark web for underground marketplaces, forums, leaks
+   - Surface web for news, public records, social media
+   - Both for comprehensive investigation
+
+4. **Manage Tor carefully**:
+   - Renew circuits between sensitive searches
+   - Don't mix personal and research activities
+   - Use VPN + Tor for enhanced privacy
+
+5. **Entity extraction tips**:
+   - Export JSON/CSV for further analysis
+   - Use extracted IOCs in threat intel platforms
+   - Correlate entities across multiple searches
+
+### **For System Administrators**
+
+1. **Resource management**:
+   ```env
+   # High-volume deployments
+   MAX_CONCURRENT_WORKERS=16
+   DEFAULT_DARK_WEB_LIMIT=50
+   DEFAULT_SURFACE_WEB_LIMIT=100
+   ```
+
+2. **Production hardening**:
+   - Use strong `SECRET_KEY`
+   - Enable `SESSION_COOKIE_SECURE=1`
+   - Implement rate limiting
+   - Use reverse proxy (nginx/Apache)
+   - Enable HTTPS/TLS
+
+3. **Monitoring**:
+   - Check worker logs regularly
+   - Monitor Redis memory usage
+   - Track Tor circuit health
+   - Set up log rotation
+
+4. **Backup**:
+   ```bash
+   # Backup search history (when database persistence is implemented)
+   redis-cli SAVE
+   ```
+
+### **For Developers**
+
+1. **Code organization**:
+   - Follow existing module structure
+   - Add tests for new features
+   - Document public APIs
+   - Use type hints
+
+2. **Adding search engines**:
+   ```python
+   # python_files/scraper.py
+   DARK_WEB_ENGINES.append(
+       "http://your-engine.onion/search?q={query}"
+   )
+   ```
+
+3. **Custom entity extractors**:
+   ```python
+   # python_files/data_processor.py
+   def extract_custom_entity(text: str) -> List[str]:
+       pattern = r'your-regex-here'
+       return re.findall(pattern, text)
+   ```
+
+4. **AI provider extensions**:
+   ```python
+   # python_files/ai_provider.py
+   def _call_custom_llm(prompt: str) -> Dict[str, Any]:
+       # Your implementation
+       pass
+   ```
+
+---
+
+## 🐛 Known Issues & Limitations
+
+### **Current Limitations**
+
+1. **Search Scope**:
+   - Limited to configured search engines
+   - Some .onion sites may be unreachable
+   - Rate limiting may affect result volume
+
+2. **Entity Extraction**:
+   - Regex-based (not ML-powered)
+   - May have false positives/negatives
+   - Context-free extraction
+
+3. **AI Reports**:
+   - Dependent on LLM availability
+   - Quality varies by model
+   - May hallucinate if data is sparse
+
+4. **Performance**:
+   - Scraping is I/O bound
+   - Large result sets (100+) can be slow
+   - Tor adds latency to dark web searches
+
+5. **Storage**:
+   - Currently in-memory (session-based)
+   - No persistent database yet
+   - History lost on restart
+
+### **Planned Improvements**
+
+See [Roadmap](#-roadmap) section for upcoming features.
+
+### **Reporting Issues**
+
+When reporting bugs, please include:
+- Operating system and version
+- Python version: `python --version`
+- Error messages (full traceback)
+- Steps to reproduce
+- Log files from `logs/` directory (Windows) or console output
+
+**Create an issue**: [GitHub Issues](https://github.com/yourusername/donna-ai/issues/new)
+
+---
+
+## 🔐 Privacy & Legal Notice
+
+### **Privacy Statement**
+
+DONNA AI is designed with privacy in mind:
+
+- ✅ **Local Processing**: All data stays on your machine
+- ✅ **No Telemetry**: No usage statistics or tracking
+- ✅ **Tor Integration**: Anonymous dark web access
+- ✅ **Local LLM Option**: Keep sensitive data off cloud AI
+- ✅ **No External Storage**: Search history is local only
+
+**When using Cloud AI (Gemini)**:
+- Search queries and results are sent to Google's API
+- Subject to Google's privacy policy and terms of service
+- Consider using Local LLM mode for sensitive investigations
+
+### **Legal Disclaimer**
+
+⚠️ **IMPORTANT**: This tool is provided for **lawful purposes only**.
+
+**Acceptable Use:**
+- ✅ Cybersecurity research and threat intelligence
+- ✅ Investigative journalism and fact-checking
+- ✅ Academic research and education
+- ✅ Corporate due diligence and risk assessment
+- ✅ Law enforcement (within legal authority)
+- ✅ Personal awareness and education
+
+**Prohibited Use:**
+- ❌ Illegal hacking or unauthorized access
+- ❌ Harassment, stalking, or doxxing
+- ❌ Copyright infringement or piracy
+- ❌ Fraud or identity theft
+- ❌ Any activity violating local, state, or federal laws
+
+**User Responsibilities:**
+1. Comply with all applicable laws and regulations
+2. Respect website terms of service and robots.txt
+3. Obtain proper authorization before investigating organizations
+4. Verify and corroborate findings before acting on intelligence
+5. Use responsibly and ethically
+
+**Developers' Disclaimer:**
+The developers of DONNA AI assume **no liability** for misuse of this tool. Users are solely responsible for their actions and any legal consequences. This tool does not constitute legal advice or authorization to access any computer system or network.
+
+---
+
+## 📖 FAQ
+
+### **General Questions**
+
+**Q: Do I need to install Tor Browser?**  
+A: Not required. DONNA AI can use embedded Tor, but Tor Browser makes setup easier on Windows.
+
+**Q: Can I use this without internet?**  
+A: Partially. The scraping requires internet, but you can analyze already-scraped data offline.
+
+**Q: Is this tool free?**  
+A: Yes, DONNA AI is open source (MIT License). Cloud AI (Gemini) may have costs depending on usage.
+
+**Q: What's the difference between Cloud and Local LLM?**  
+A:
+- **Cloud (Gemini)**: More powerful, requires API key, sends data to Google
+- **Local (Ollama)**: Privacy-focused, runs on your machine, may be slower
+
+### **Technical Questions**
+
+**Q: Why does the worker use SimpleWorker on Windows?**  
+A: Windows doesn't support `fork()` system call. SimpleWorker uses threading instead of forking. Note: The main search execution uses threading directly (via `tasks.py`), so the RQ worker is optional.
+
+**Q: Can I run multiple workers?**  
+A: The system uses threading for background tasks by default. The RQ worker (`python_files/worker.py`) is optional. If using RQ, you can start multiple instances in separate terminals.
+
+**Q: How do I change the Flask port?**  
+A: Set `PORT=5001` in your `.env` file.
+
+**Q: Can I use a remote Redis instance?**  
+A: Yes! Update `REDIS_URL` in `.env`:
+```env
+REDIS_URL=redis://username:password@hostname:6379/0
+```
+
+**Q: How do I add more search engines?**  
+A: Edit `DARK_WEB_ENGINES` or `CLEARNET_ENGINES` lists in `python_files/scraper.py`.
+
+### **Troubleshooting Questions**
+
+**Q: Search stuck at 5%?**  
+A: Check worker logs. Common causes:
+- Worker not running
+- Redis connection failed
+- Tor circuit issues (for dark web)
+
+**Q: Getting empty results?**  
+A: Try:
+- More specific search terms
+- Different search mode (surface vs dark)
+- Check internet connection
+- Verify Tor is working (for dark web)
+
+**Q: AI report generation failed?**  
+A: System will fall back automatically. Check:
+- `GEMINI_API_KEY` is correct
+- API quotas not exceeded
+- Ollama is running (for local mode)
+
+---
+
+## 🎁 Bonus: Community Resources
+
+### **Example Queries**
+
+**Cybersecurity Research:**
+```
+"CVE-2024 exploit code"
+"zero-day vulnerability 2024"
+"ransomware payment addresses"
+"malware samples hash"
+```
+
+**Threat Intelligence:**
+```
+"APT group TTPs"
+"phishing campaign indicators"
+"botnet C2 servers"
+"compromised credentials domain.com"
+```
+
+**Investigative Journalism:**
+```
+"company name data breach"
+"leaked documents scandal"
+"whistleblower allegations"
+"corporate fraud evidence"
+```
+
+**Dark Web Research:**
+```
+"marketplace name vendor ratings"
+"stolen credit cards shop"
+"database dumps 2024"
+"ransomware negotiation"
+```
+
+### **Integration Examples**
+
+**Using DONNA AI in automation:**
+
+```python
+import requests
+
+# Start search
+response = requests.post('http://localhost:5000/api/search', json={
+    'query': 'your query here',
+    'mode': 'both',
+    'advanced': {'provider_mode': 'cloud'}
+})
+
+search_id = response.json()['search_id']
+
+# Poll for results
+import time
+while True:
+    status = requests.get(f'http://localhost:5000/api/search/{search_id}/status')
+    data = status.json()
+    
+    if data['status'] == 'completed':
+        report = data['result']['report']
+        print(report['executive_summary'])
+        break
+    
+    time.sleep(5)
+```
+
+**Export automation:**
+
+```python
+# Export as PDF
+requests.post('http://localhost:5000/api/export', json={
+    'format': 'pdf',
+    'report': report_data
+})
+```
+
+### **Recommended Workflows**
+
+**1. Quick Reconnaissance**
+```
+Surface Web Only → Cloud AI → PDF Export
+```
+
+**2. Deep Investigation**
+```
+Both Modes → Local AI (privacy) → JSON Export → Further Analysis
+```
+
+**3. Continuous Monitoring**
+```
+Scheduled searches → CSV Export → Feed to SIEM/TIP
+```
+
+---
+
+## 🚀 Getting Help
+
+### **Support Channels**
+
+1. **📖 Documentation**: Start here - you're reading it!
+2. **🐛 Bug Reports**: [GitHub Issues](https://github.com/yourusername/donna-ai/issues)
+3. **💬 Discussions**: [GitHub Discussions](https://github.com/yourusername/donna-ai/discussions)
+4. **📧 Email**: support@your-domain.com (for private inquiries)
+
+### **Before Asking for Help**
+
+Please check:
+- ✅ Ran `check_system.bat` (Windows) or verified prerequisites
+- ✅ Read relevant troubleshooting section
+- ✅ Checked existing GitHub issues
+- ✅ Reviewed log files
+- ✅ Tried restarting services
+
+### **When Asking for Help**
+
+Include:
+- Operating system and version
+- Python version
+- Error messages (full output)
+- Steps you've already tried
+- Relevant log excerpts
+
+---
+
+## 🎉 Thank You!
+
+Thank you for choosing DONNA AI for your OSINT research!
+
+**If this tool has been helpful:**
+- ⭐ **Star** the repository on GitHub
+- 🐛 **Report bugs** to help improve it
+- 💡 **Suggest features** in Discussions
+- 🔄 **Share** with your community
+- 🤝 **Contribute** code or documentation
+
+---
 
 <div align="center">
-  <strong>Built with ❤️ for the Tech Community</strong>
-  <br/>
-  <sub>Star ⭐ this repo if you find it useful!</sub>
+
+### **🔍 DONNA AI – Intelligence Gathering, Simplified**
+
+**Powerful • Private • Professional**
+
+[![GitHub stars](https://img.shields.io/github/stars/yourusername/donna-ai?style=social)](https://github.com/yourusername/donna-ai/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/yourusername/donna-ai?style=social)](https://github.com/yourusername/donna-ai/network/members)
+
+[🏠 Home](https://github.com/yourusername/donna-ai) • 
+[📖 Docs](https://github.com/yourusername/donna-ai/wiki) • 
+[🐛 Issues](https://github.com/yourusername/donna-ai/issues) • 
+[💬 Discussions](https://github.com/yourusername/donna-ai/discussions)
+
+---
+
+**⚡ Quick Start Commands:**
+
+```cmd
+# Windows One-Liner
+git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && cd "starter files" && start_all.bat
+```
+
+```bash
+# Linux/macOS One-Liner  
+git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt && python python_files/worker.py & python app.py
+```
+
+---
+
+<sub>Built with ❤️ for the Tech Community | MIT License | 2026</sub>
+
 </div>

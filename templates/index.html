@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/animations.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/enhancements.css') }}">
     <style>
         :root {
             --bg-primary: #0a0e17;
@@ -2145,7 +2146,15 @@
 
             <!-- Analytics Panel -->
             <div id="analytics-panel" class="hidden" style="padding: 40px 32px;">
-                <h2 style="font-size: 32px; font-weight: 700; margin-bottom: 32px;">Analytics Dashboard</h2>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px;">
+                    <h2 style="font-size: 32px; font-weight: 700; margin: 0;">Analytics Dashboard</h2>
+                    <button class="primary-button" id="refresh-analytics-btn" onclick="window.refreshAnalytics && window.refreshAnalytics()">
+                        <i class="fa-solid fa-rotate"></i> Refresh
+                    </button>
+                </div>
+                
+                <!-- Real-Time Analytics Panel (will be inserted here by JS) -->
+                <div id="realtime-analytics-placeholder"></div>
                 
                 <!-- Stats Cards -->
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 32px;">
@@ -2248,6 +2257,8 @@
     <!-- Backend-connected application script -->
     <!-- Socket.IO client - Use CDN for reliability -->
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <!-- Chart.js for analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script>
         // Verify Socket.IO loaded
         if (typeof io === 'undefined') {

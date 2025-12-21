@@ -31,6 +31,20 @@ USER_AGENTS = [
     "Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0",
 ]
 
+# Import advanced scraper features
+try:
+    from python_files.advanced_scraper import (
+        SURFACE_WEB_ENGINES,
+        DARK_WEB_ENGINES as ADVANCED_DARK_ENGINES,
+        search_deep_web,
+        extract_metadata,
+        extract_main_content,
+        fetch_with_retry,
+    )
+    ADVANCED_SCRAPER_AVAILABLE = True
+except ImportError:
+    ADVANCED_SCRAPER_AVAILABLE = False
+
 DARK_WEB_ENGINES = [
     "http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/search?query={query}",
     "http://haystak5njsmn2hqkewecpaxetahtwhsbsa64jom2k22z5afxhnpxfid.onion/?q={query}",
@@ -41,7 +55,16 @@ CLEARNET_ENGINES = [
     "https://html.duckduckgo.com/html/?q={query}",
     "https://duckduckgo.com/html/?q={query}",
     "https://www.startpage.com/sp/search?query={query}",
+    "https://searx.org/search?q={query}",
+    "https://www.qwant.com/?q={query}",
+    "https://www.ecosia.org/search?q={query}",
 ]
+
+# Use advanced engines if available
+if ADVANCED_SCRAPER_AVAILABLE:
+    # Convert advanced engine format to simple URL format for compatibility
+    CLEARNET_ENGINES = [eng["url"] for eng in SURFACE_WEB_ENGINES if eng.get("priority", 3) <= 2]
+    DARK_WEB_ENGINES = [eng["url"] for eng in ADVANCED_DARK_ENGINES if eng.get("priority", 3) <= 2]
 
 
 def _random_user_agent() -> str:
@@ -80,15 +103,33 @@ def fetch_page(
     timeout: int = 20,
     retries: int = 3,
 ) -> Optional[str]:
-    """Fetch a single page with retry, optional Tor, and randomized headers."""
+    """Fetch a single page with retry, optional Tor, and randomized headers. Uses connection pooling for performance."""
     normalized = _normalize_url(url)
     if not normalized:
         return None
 
-    session = requests.Session()
+    # Check cache first
+    try:
+        from python_files.cache_manager import get_cached_scraped_content
+        cached = get_cached_scraped_content(normalized)
+        if cached:
+            print(f"[SCRAPER] Cache hit for: {normalized[:60]}")
+            return cached
+    except:
+        pass  # Continue if cache not available
+
+    # Use connection pool for better performance
+    try:
+        from python_files.connection_pool import get_session
+        session = get_session(use_tor=use_tor, tor_client=tor_client)
+    except:
+        # Fallback to regular session
+        session = requests.Session()
+    
     session.headers.update(_headers())
-    if use_tor and tor_client:
+    if use_tor and tor_client and not hasattr(session, '_tor_configured'):
         session.proxies.update(tor_client.proxies)
+        session._tor_configured = True
 
     backoff = 0.7
     for attempt in range(retries):
@@ -100,6 +141,12 @@ def fetch_page(
                 verify=False,
             )
             if resp.status_code in (200, 201, 203) and resp.text:
+                # Cache the result
+                try:
+                    from python_files.cache_manager import cache_scraped_content
+                    cache_scraped_content(normalized, resp.text)
+                except:
+                    pass
                 return resp.text
             if 400 <= resp.status_code < 500:
                 return None
@@ -112,14 +159,17 @@ def fetch_page(
 
 
 def extract_main_text(html: str) -> str:
-    """Extract readable main content from HTML using structural heuristics."""
+    """
+    Extract comprehensive readable main content from HTML.
+    Improved to get more text and better content extraction.
+    """
     if not html:
         return ""
 
     soup = BeautifulSoup(html, "html.parser")
 
     # Strip non-content noise
-    for tag in soup(["script", "style", "nav", "footer", "header", "aside", "iframe", "noscript"]):
+    for tag in soup(["script", "style", "nav", "footer", "header", "aside", "iframe", "noscript", "form", "button"]):
         try:
             tag.decompose()
         except Exception:
@@ -128,31 +178,78 @@ def extract_main_text(html: str) -> str:
     for comment in soup.find_all(string=lambda t: isinstance(t, Comment)):
         comment.extract()
 
-    # Prefer main containers if present
+    # Remove common non-content elements
+    for selector in [".ad", ".advertisement", ".sidebar", ".menu", ".navigation", ".cookie", ".popup", ".modal"]:
+        for elem in soup.select(selector):
+            try:
+                elem.decompose()
+            except:
+                pass
+
+    # Prefer main content containers
     candidates: List[Any] = []
-    for selector in (
+    content_selectors = [
         "main",
         "article",
         "[role='main']",
+        "[role='article']",
         ".content",
         "#content",
         ".post",
         ".entry",
-    ):
+        ".article",
+        ".post-content",
+        ".entry-content",
+        ".main-content",
+        ".page-content",
+        ".body-content",
+        "section",
+        ".text",
+        ".body",
+    ]
+    
+    for selector in content_selectors:
         try:
-            node = soup.select_one(selector)
-            if node:
-                candidates.append(node)
+            nodes = soup.select(selector)
+            candidates.extend(nodes)
         except Exception:
             continue
 
+    # If we found content containers, extract from the largest one(s)
     if candidates:
-        best = max(candidates, key=lambda n: len(n.get_text(" ", strip=True)))
-        text = best.get_text(" ", strip=True)
+        # Sort by text length and get the best candidates
+        candidates.sort(key=lambda n: len(n.get_text(" ", strip=True)), reverse=True)
+        
+        # Combine top 3 candidates for comprehensive extraction
+        text_parts = []
+        for candidate in candidates[:3]:
+            text = candidate.get_text(" ", strip=True)
+            if len(text) > 100:  # Only include substantial content
+                text_parts.append(text)
+        
+        if text_parts:
+            text = " ".join(text_parts)
+        else:
+            # Fallback to best candidate
+            text = candidates[0].get_text(" ", strip=True)
     else:
-        text = soup.get_text(" ", strip=True)
+        # No specific content containers found, extract from body
+        body = soup.find("body")
+        if body:
+            text = body.get_text(" ", strip=True)
+        else:
+            text = soup.get_text(" ", strip=True)
 
+    # Clean up whitespace and normalize
     text = re.sub(r"\s+", " ", text).strip()
+    
+    # Remove very short lines and clean up
+    lines = [line.strip() for line in text.split("\n") if len(line.strip()) > 10]
+    text = " ".join(lines)
+    
+    # Final cleanup
+    text = re.sub(r"\s+", " ", text).strip()
+    
     return text
 
 
@@ -164,12 +261,40 @@ def build_search_results(
 ) -> List[Dict[str, Any]]:
     """
     Perform meta-search across dark web or surface engines and normalize results.
+    Uses caching and query enhancement for better performance.
     """
     if not query or not isinstance(query, str):
         return []
 
+    # Check cache first
+    try:
+        from python_files.cache_manager import get_cached_search_result
+        cached = get_cached_search_result(query, "dark" if use_dark else "surface")
+        if cached:
+            print(f"[SCRAPER] Using cached results for: {query[:50]}")
+            return cached[:limit * 2]  # Return cached results
+    except:
+        pass
+
+    # Enhance query for better results
+    try:
+        from python_files.query_enhancer import build_search_queries, enhance_search_results
+        query_variations = build_search_queries(query)
+        primary_query = query_variations[0]['query']  # Use primary query
+    except:
+        primary_query = query
+        query_variations = None
+
     engines = DARK_WEB_ENGINES if use_dark else CLEARNET_ENGINES
     results: List[Dict[str, Any]] = []
+    
+    # Track performance
+    try:
+        from python_files.performance_monitor import track_operation
+        perf_tracker = track_operation("search_engines", {"query": query, "use_dark": use_dark})
+        perf_tracker.__enter__()
+    except:
+        perf_tracker = None
 
     for engine in engines:
         search_url = engine.format(query=quote_plus(query))
@@ -226,7 +351,7 @@ def build_search_results(
                 # Clean up DuckDuckGo redirect URLs
                 if 'duckduckgo.com/l/?uddg=' in href:
                     try:
-                        from urllib.parse import unquote, urlparse, parse_qs
+                        from urllib.parse import unquote, parse_qs
                         parsed = urlparse(href)
                         if 'uddg' in parse_qs(parsed.query):
                             href = unquote(parse_qs(parsed.query)['uddg'][0])
@@ -253,22 +378,41 @@ def build_search_results(
                 if not (href.startswith("http") or href.endswith(".onion")):
                     continue
                 
-                # Extract snippet if available
+                # Extract snippet if available - prioritize query-relevant content
                 snippet = ""
+                query_lower = query.lower()
+                
                 if container.name != 'a':
                     snippet_elem = container.select_one('.result__snippet, .snippet, [data-testid="result-snippet"]')
                     if snippet_elem:
-                        snippet = snippet_elem.get_text(strip=True)[:300]
+                        snippet = snippet_elem.get_text(strip=True)[:400]  # Increased length
                     else:
                         # Try to get text from container excluding title
                         text_parts = []
                         for p in container.find_all(['p', 'span', 'div']):
                             text = p.get_text(strip=True)
                             if text and text != title and len(text) > 20:
-                                text_parts.append(text[:200])
-                                if len(' '.join(text_parts)) > 300:
+                                # Prioritize text that contains query terms
+                                text_lower = text.lower()
+                                if any(term in text_lower for term in query_lower.split() if len(term) > 2):
+                                    text_parts.insert(0, text[:250])  # Put relevant text first
+                                else:
+                                    text_parts.append(text[:200])
+                                if len(' '.join(text_parts)) > 400:
                                     break
-                        snippet = ' '.join(text_parts)[:300]
+                        snippet = ' '.join(text_parts)[:400]
+                
+                # Filter out clearly irrelevant pages
+                irrelevant_patterns = [
+                    '/search?', '/results?', '/?q=', '?query=', 
+                    '/settings', '/privacy', '/terms', '/about',
+                    '/login', '/signup', '/register', '/contact'
+                ]
+                
+                # Skip if URL looks like a navigation/search page and snippet is empty or very short
+                if any(pattern in href.lower() for pattern in irrelevant_patterns):
+                    if len(snippet) < 50 and not any(term in title.lower() for term in query_lower.split() if len(term) > 2):
+                        continue  # Skip this result
                 
                 results.append(
                     {
@@ -287,7 +431,21 @@ def build_search_results(
                 continue
 
         print(f"[SCRAPER] Extracted {len(results)} results from {engine}")
-        time.sleep(0.4 + random.uniform(0.1, 0.5))
+        time.sleep(0.3 + random.uniform(0.1, 0.3))  # Reduced delay for better performance
+
+    # Finish performance tracking
+    if perf_tracker:
+        try:
+            perf_tracker.__exit__(None, None, None)
+        except:
+            pass
+
+    # Enhance results with query-specific scoring
+    try:
+        from python_files.query_enhancer import enhance_search_results
+        results = enhance_search_results(query, results)
+    except:
+        pass
 
     # Deduplicate by URL
     seen = set()
@@ -298,8 +456,16 @@ def build_search_results(
             continue
         seen.add(link)
         deduped.append(r)
-        if len(deduped) >= limit:
+        # Get more results than limit for better filtering later
+        if len(deduped) >= limit * 2:
             break
+
+    # Cache results
+    try:
+        from python_files.cache_manager import cache_search_result
+        cache_search_result(query, "dark" if use_dark else "surface", deduped)
+    except:
+        pass
 
     return deduped
 
@@ -315,16 +481,51 @@ def _scrape_single(
     if not url:
         return entry, ""
 
-    html = fetch_page(url, use_tor=(kind == "dark_web"), tor_client=tor_client, timeout=timeout)
+    # Track scraping performance
+    try:
+        from python_files.performance_monitor import track_operation
+        with track_operation("scrape_single", {"url": url[:60]}):
+            html = fetch_page(url, use_tor=(kind == "dark_web"), tor_client=tor_client, timeout=timeout)
+    except:
+        html = fetch_page(url, use_tor=(kind == "dark_web"), tor_client=tor_client, timeout=timeout)
+    
     if not html:
         return entry, ""
 
-    text = extract_main_text(html)
+    # Try advanced content extraction if available
+    try:
+        from python_files.advanced_scraper import extract_main_content
+        enhanced_content = extract_main_content(html, url)
+        if enhanced_content.get('main_text'):
+            text = enhanced_content['main_text']
+        else:
+            text = extract_main_text(html)
+    except ImportError:
+        # Fallback to basic extraction
+        text = extract_main_text(html)
+    
+    # If text is too short, try to get more content
+    if len(text) < 200:
+        # Try to extract from paragraphs directly
+        soup = BeautifulSoup(html, "html.parser")
+        paragraphs = soup.find_all(['p', 'div', 'section'])
+        para_texts = []
+        for p in paragraphs:
+            p_text = p.get_text(strip=True)
+            if len(p_text) > 50:  # Only substantial paragraphs
+                para_texts.append(p_text)
+        if para_texts:
+            text = " ".join(para_texts[:20])  # Get up to 20 paragraphs
+            text = re.sub(r"\s+", " ", text).strip()
 
     enriched = dict(entry)
     enriched["scraped_at"] = time.time()
-    enriched["content_preview"] = text[:400]
+    enriched["content_preview"] = text[:500]  # Increased preview length
     enriched["content_length"] = len(text)
+    
+    # Add relevance info if available
+    if "relevance_score" in entry:
+        enriched["relevance_score"] = entry["relevance_score"]
 
     return enriched, text
 
@@ -337,6 +538,7 @@ def scrape_batch(
 ) -> Tuple[Dict[str, str], List[Dict[str, Any]]]:
     """
     Concurrently scrape a batch of URLs.
+    Enhanced with performance monitoring and optimized parallel processing.
 
     Returns:
         scraped_content: {url: normalized_text}
@@ -345,11 +547,22 @@ def scrape_batch(
     if not entries:
         return {}, []
 
+    # Track scraping performance
+    try:
+        from python_files.performance_monitor import track_operation
+        perf_tracker = track_operation("scrape_batch", {"count": len(entries), "max_workers": max_workers})
+        perf_tracker.__enter__()
+    except:
+        perf_tracker = None
+
     scraped_content: Dict[str, str] = {}
     sources: List[Dict[str, Any]] = []
     total = len(entries)
 
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+    # Optimize worker count based on entries
+    optimal_workers = min(max_workers, total, 20)  # Cap at 20 for better resource management
+
+    with ThreadPoolExecutor(max_workers=optimal_workers) as executor:
         futures = {
             executor.submit(_scrape_single, entry, tor_client, 25): entry for entry in entries
         }
@@ -383,4 +596,146 @@ def scrape_batch(
                 print(f"[SCRAPER] Error scraping entry: {exc}")
                 continue
 
+    # Finish performance tracking
+    if perf_tracker:
+        try:
+            perf_tracker.__exit__(None, None, None)
+        except:
+            pass
+
     return scraped_content, sources
+
+
+def search_google_fallback(query: str, limit: int = 10) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
+    """
+    Last resort fallback: Search Google directly and extract content.
+    Used when all other search methods fail or return no results.
+    
+    Returns:
+        results: List of search results with metadata
+        scraped_content: Dictionary of URL -> extracted text content
+    """
+    import time
+    from urllib.parse import quote_plus
+    
+    results: List[Dict[str, Any]] = []
+    scraped_content: Dict[str, str] = {}
+    
+    try:
+        # Use DuckDuckGo as a Google alternative (more reliable for scraping)
+        search_url = f"https://html.duckduckgo.com/html/?q={quote_plus(query)}"
+        
+        print(f"[GOOGLE_FALLBACK] Searching for: {query}")
+        html = fetch_page(search_url, use_tor=False, tor_client=None, timeout=30)
+        
+        if not html:
+            print("[GOOGLE_FALLBACK] Failed to fetch search results")
+            return results, scraped_content
+        
+        soup = BeautifulSoup(html, "html.parser")
+        
+        # Try multiple selectors for DuckDuckGo results
+        selectors = [
+            '.result',
+            '.web-result',
+            '.result__body',
+            'div[data-testid="result"]',
+            'article[data-testid="result"]',
+        ]
+        
+        result_containers = []
+        for selector in selectors:
+            found = soup.select(selector)
+            if found:
+                result_containers = found
+                break
+        
+        # Fallback: find all links
+        if not result_containers:
+            result_containers = soup.find_all("a", href=True)
+        
+        for container in result_containers[:limit * 2]:
+            try:
+                # Extract title
+                title_elem = container.select_one('.result__title, .result__a, h2, a')
+                if not title_elem:
+                    continue
+                
+                title = title_elem.get_text(strip=True)
+                if not title or len(title) < 5:
+                    continue
+                
+                # Extract URL
+                href = container.get('href') or title_elem.get('href', '')
+                if not href:
+                    # Try to find href in nested links
+                    link_elem = container.find('a', href=True)
+                    if link_elem:
+                        href = link_elem.get('href', '')
+                
+                if not href or any(skip in href.lower() for skip in ['javascript:', 'mailto:', '#', 'about:']):
+                    continue
+                
+                # Handle DuckDuckGo redirect URLs
+                if 'uddg=' in href:
+                    try:
+                        from urllib.parse import unquote, parse_qs
+                        parsed = urlparse(href)
+                        if 'uddg' in parse_qs(parsed.query):
+                            href = unquote(parse_qs(parsed.query)['uddg'][0])
+                    except:
+                        pass
+                
+                # Skip if not HTTP(S)
+                if not href.startswith("http"):
+                    continue
+                
+                # Extract snippet
+                snippet = ""
+                snippet_elem = container.select_one('.result__snippet, .snippet, [data-testid="result-snippet"]')
+                if snippet_elem:
+                    snippet = snippet_elem.get_text(strip=True)[:300]
+                else:
+                    # Get text from container
+                    text_parts = []
+                    for p in container.find_all(['p', 'span', 'div']):
+                        text = p.get_text(strip=True)
+                        if text and text != title and len(text) > 20:
+                            text_parts.append(text[:200])
+                            if len(' '.join(text_parts)) > 300:
+                                break
+                    snippet = ' '.join(text_parts)[:300]
+                
+                result = {
+                    "title": title[:200],
+                    "link": href,
+                    "snippet": snippet,
+                    "type": "clearnet",
+                    "source_engine": "google_fallback",
+                }
+                
+                results.append(result)
+                
+                # Try to scrape the actual page content
+                try:
+                    page_html = fetch_page(href, use_tor=False, tor_client=None, timeout=15)
+                    if page_html:
+                        page_text = extract_main_text(page_html)
+                        if page_text and len(page_text) > 200:
+                            scraped_content[href] = page_text
+                except:
+                    pass  # Continue even if scraping fails
+                
+                if len(results) >= limit:
+                    break
+                    
+            except Exception as e:
+                print(f"[GOOGLE_FALLBACK] Error parsing result: {e}")
+                continue
+        
+        print(f"[GOOGLE_FALLBACK] Found {len(results)} results, scraped {len(scraped_content)} pages")
+        return results[:limit], scraped_content
+        
+    except Exception as e:
+        print(f"[GOOGLE_FALLBACK] Error during Google fallback search: {e}")
+        return results, scraped_content

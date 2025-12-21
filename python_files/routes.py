@@ -9,11 +9,10 @@ from datetime import datetime
 import uuid
 
 # Import from your modules
-from python_files.search_orchestrator import run_search
 from python_files.exporter import export_pdf, export_markdown, export_json, export_csv 
-from python_files.models import SearchRecord, save_search, get_search, list_searches
+from python_files.models import get_search, list_searches
 
-from app import task_queue, record_search_in_session, update_search_status_in_session
+from app import record_search_in_session, update_search_status_in_session
 
 
 api_bp = Blueprint("api", __name__)
@@ -21,7 +20,6 @@ api_bp = Blueprint("api", __name__)
 @api_bp.route("/search", methods=["POST"])
 def search():
     import threading
-    from flask import current_app
     from python_files.tasks import search_task
 
     data = request.get_json()
@@ -86,15 +84,20 @@ def search():
     }), 202
 
 
-@api_bp.route('/search/status/<search_id>', methods=['GET'])
+@api_bp.route('/search/<search_id>/status', methods=['GET'])
 def get_search_status(search_id):
     """Get current status of a search."""
     try:
         from python_files.tasks import get_search_status as get_task_status
+        from python_files.models import get_search
         
+        current_app.logger.debug(f"Getting search status for: {search_id}")
+        
+        # First try to get from tasks
         status_info = get_task_status(search_id)
+        
+        # If not found or incomplete, try to get from models
         if not status_info:
-            # Try to get from models
             record = get_search(search_id)
             if record:
                 status_info = {
@@ -111,12 +114,45 @@ def get_search_status(search_id):
                 if record.result:
                     status_info['result'] = record.result
             else:
+                current_app.logger.warning(f"Search not found: {search_id}")
                 return jsonify({'error': 'Search not found'}), 404
+        else:
+            # If we got status from tasks, also check models for result
+            record = get_search(search_id)
+            if record:
+                # Update status from record if more recent
+                if record.status:
+                    status_info['status'] = record.status
+                if record.completed_at:
+                    status_info['completed_at'] = record.completed_at.isoformat() + 'Z'
+                if record.error:
+                    status_info['error'] = record.error
+                # Always include result if available
+                if record.result:
+                    status_info['result'] = record.result
         
+        # Final check: if status is completed but no result, try to get it
+        if status_info.get('status') == 'completed' and 'result' not in status_info:
+            record = get_search(search_id)
+            if record and record.result:
+                status_info['result'] = record.result
+                current_app.logger.info(f"Added result to status for completed search: {search_id}")
+        
+        # Include performance metrics if available in result
+        if status_info.get('result') and isinstance(status_info['result'], dict):
+            if 'performance_metrics' in status_info['result']:
+                status_info['performance_metrics'] = status_info['result'].get('performance_metrics')
+        
+        current_app.logger.debug(
+            f"Returning status for {search_id}: "
+            f"status={status_info.get('status')}, "
+            f"has_result={bool(status_info.get('result'))}, "
+            f"result_keys={list(status_info.get('result', {}).keys()) if status_info.get('result') else []}"
+        )
         return jsonify(status_info)
         
     except Exception as e:
-        current_app.logger.error(f"Error getting search status: {e}")
+        current_app.logger.error(f"Error getting search status: {e}", exc_info=True)
         return jsonify({'error': str(e)}), 500
 
 
@@ -178,7 +214,6 @@ def export_report():
             mimetype = 'application/json'
             filename = f'donna_report_{datetime.now().strftime("%Y%m%d_%H%M%S")}.json'
         
-        from flask import send_file
         return send_file(
             buf,
             mimetype=mimetype,
@@ -194,17 +229,15 @@ def export_report():
 def get_providers():
     """Get current AI provider configuration."""
     try:
-        from flask import current_app, session
-        from python_files.config import get_config
+        from python_files.config import Config
         
-        config = get_config()
-        active_mode = session.get('provider_mode', config.AI_PROVIDER_MODE)
+        active_mode = session.get('provider_mode', Config.AI_PROVIDER_MODE)
         
         return jsonify({
             'active_mode': active_mode,
             'available_modes': ['cloud', 'local'],
-            'gemini_configured': bool(config.GEMINI_API_KEY),
-            'ollama_configured': bool(config.OLLAMA_ENDPOINT)
+            'gemini_configured': bool(Config.GEMINI_API_KEY),
+            'ollama_configured': bool(Config.OLLAMA_ENDPOINT)
         })
         
     except Exception as e:
@@ -216,8 +249,6 @@ def get_providers():
 def select_provider():
     """Change active AI provider mode."""
     try:
-        from flask import current_app, session
-        
         data = request.json or {}
         mode = data.get('provider_mode', 'cloud')
         
@@ -238,4 +269,43 @@ def select_provider():
         
     except Exception as e:
         current_app.logger.error(f"Error selecting provider: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/performance/metrics', methods=['GET'])
+def get_performance_metrics():
+    """Get performance metrics and statistics."""
+    try:
+        from python_files.performance_monitor import get_performance_monitor
+        from python_files.cache_manager import get_cache_stats
+        
+        perf_monitor = get_performance_monitor()
+        stats = perf_monitor.get_stats()
+        recent_metrics = perf_monitor.get_recent_metrics(limit=50)
+        cache_stats = get_cache_stats()
+        
+        return jsonify({
+            'success': True,
+            'performance_stats': stats,
+            'recent_metrics': recent_metrics,
+            'cache_stats': cache_stats
+        })
+        
+    except Exception as e:
+        current_app.logger.error(f"Error getting performance metrics: {e}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/cache/clear', methods=['POST'])
+def clear_cache():
+    """Clear all caches."""
+    try:
+        from python_files.cache_manager import clear_all_caches
+        clear_all_caches()
+        return jsonify({
+            'success': True,
+            'message': 'All caches cleared'
+        })
+    except Exception as e:
+        current_app.logger.error(f"Error clearing cache: {e}", exc_info=True)
         return jsonify({'error': str(e)}), 500

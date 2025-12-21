@@ -47,9 +47,20 @@ class Config:
     AI_PROVIDER_MODE = os.environ.get("AI_PROVIDER_MODE", "cloud").lower()
 
     # Scraping behavior
-    MAX_CONCURRENT_WORKERS = int(os.environ.get("MAX_CONCURRENT_WORKERS", "12"))
-    REQUEST_TIMEOUT_SECONDS = int(os.environ.get("REQUEST_TIMEOUT_SECONDS", "30"))
+    MAX_CONCURRENT_WORKERS = int(os.environ.get("MAX_CONCURRENT_WORKERS", "16"))  # Increased default
+    REQUEST_TIMEOUT_SECONDS = int(os.environ.get("REQUEST_TIMEOUT_SECONDS", "25"))  # Optimized timeout
     USER_AGENT_ROTATION = True
+    
+    # Performance settings
+    ENABLE_CACHING = os.environ.get("ENABLE_CACHING", "1") == "1"
+    CACHE_TTL_SEARCH = int(os.environ.get("CACHE_TTL_SEARCH", "1800"))  # 30 minutes
+    CACHE_TTL_SCRAPE = int(os.environ.get("CACHE_TTL_SCRAPE", "7200"))  # 2 hours
+    MAX_CACHE_SIZE = int(os.environ.get("MAX_CACHE_SIZE", "1000"))
+    
+    # Advanced features
+    ENABLE_QUERY_EXPANSION = os.environ.get("ENABLE_QUERY_EXPANSION", "1") == "1"
+    ENABLE_ENTITY_RELATIONSHIPS = os.environ.get("ENABLE_ENTITY_RELATIONSHIPS", "1") == "1"
+    ENABLE_PERFORMANCE_MONITORING = os.environ.get("ENABLE_PERFORMANCE_MONITORING", "1") == "1"
 
     # Tor configuration
     TOR_ENABLED = os.environ.get("TOR_ENABLED", "1") == "1"
