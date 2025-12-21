@@ -412,7 +412,7 @@ PORT=5001
 #### **1. Clone Repository**
 
 ```bash
-git clone https://github.com/yourusername/donna-ai.git
+git clone https://github.com/itslaks/DONNA_AI.git
 cd donna-ai
 ```
 
@@ -1270,9 +1270,9 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 📞 Support
 
-- **Issues**: [GitHub Issues](https://github.com/yourusername/donna-ai/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/yourusername/donna-ai/discussions)
-- **Documentation**: [Wiki](https://github.com/yourusername/donna-ai/wiki)
+- **Issues**: [GitHub Issues](https://github.com/itslaks/DONNA_AI/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/itslaks/DONNA_AI/discussions)
+- **Documentation**: [Wiki](https://github.com/itslaks/DONNA_AI/wiki)
 
 ---
 
@@ -1764,7 +1764,7 @@ When reporting bugs, please include:
 - Steps to reproduce
 - Log files from `logs/` directory (Windows) or console output
 
-**Create an issue**: [GitHub Issues](https://github.com/yourusername/donna-ai/issues/new)
+**Create an issue**: [GitHub Issues](https://github.com/itslaks/DONNA_AI/issues/new)
 
 ---
 
@@ -2029,9 +2029,9 @@ Scheduled searches → CSV Export → Feed to SIEM/TIP
 ### **Support Channels**
 
 1. **📖 Documentation**: Start here - you're reading it!
-2. **🐛 Bug Reports**: [GitHub Issues](https://github.com/yourusername/donna-ai/issues)
-3. **💬 Discussions**: [GitHub Discussions](https://github.com/yourusername/donna-ai/discussions)
-4. **📧 Email**: support@your-domain.com (for private inquiries)
+2. **🐛 Bug Reports**: [GitHub Issues](https://github.com/itslaks/DONNA_AI/issues)
+3. **💬 Discussions**: [GitHub Discussions](https://github.com/itslaks/DONNA_AI/discussions)
+4. **📧 Email**: sjlakshan04@gmail.com (for private inquiries)
 
 ### **Before Asking for Help**
 
@@ -2073,13 +2073,13 @@ Thank you for choosing DONNA AI for your OSINT research!
 
 **Powerful • Private • Professional**
 
-[![GitHub stars](https://img.shields.io/github/stars/yourusername/donna-ai?style=social)](https://github.com/yourusername/donna-ai/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/yourusername/donna-ai?style=social)](https://github.com/yourusername/donna-ai/network/members)
+[![GitHub stars](https://img.shields.io/github/stars/itslaks/DONNA_AI?style=social)](https://github.com/itslaks/DONNA_AI/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/itslaks/DONNA_AI?style=social)](https://github.com/itslaks/DONNA_AI/network/members)
 
-[🏠 Home](https://github.com/yourusername/donna-ai) • 
-[📖 Docs](https://github.com/yourusername/donna-ai/wiki) • 
-[🐛 Issues](https://github.com/yourusername/donna-ai/issues) • 
-[💬 Discussions](https://github.com/yourusername/donna-ai/discussions)
+[🏠 Home](https://github.com/itslaks/DONNA_AI) • 
+[📖 Docs](https://github.com/itslaks/DONNA_AI/wiki) • 
+[🐛 Issues](https://github.com/itslaks/DONNA_AI/issues) • 
+[💬 Discussions](https://github.com/itslaks/DONNA_AI/discussions)
 
 ---
 
@@ -2087,24 +2087,24 @@ Thank you for choosing DONNA AI for your OSINT research!
 
 ```cmd
 # Windows One-Liner
-git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && cd "starter files" && start_windows.bat
+git clone https://github.com/itslaks/DONNA_AI.git && cd donna-ai && cd "starter files" && start_windows.bat
 # Then manually: python app.py
 ```
 
 ```bash
 # Linux One-Liner  
-git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt && cd "starter files" && chmod +x start_linux.sh && ./start_linux.sh
+git clone https://github.com/itslaks/DONNA_AI.git && cd donna-ai && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt && cd "starter files" && chmod +x start_linux.sh && ./start_linux.sh
 # Then manually: python app.py
 ```
 
 ```bash
 # macOS One-Liner  
-git clone https://github.com/yourusername/donna-ai.git && cd donna-ai && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt && cd "starter files" && chmod +x start_mac.sh && ./start_mac.sh
+git clone https://github.com/itslaks/DONNA_AI.git && cd donna-ai && python -m venv venv && source venv/bin/activate && pip install -r requirements.txt && cd "starter files" && chmod +x start_mac.sh && ./start_mac.sh
 # Then manually: python app.py
 ```
 
 ---
 
-<sub>Built with ❤️ for the Tech Community | MIT License | 2026</sub>
+<sub> Built with ❤️ for the Tech Community </sub>
 
 </div>
