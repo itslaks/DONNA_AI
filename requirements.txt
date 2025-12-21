@@ -28,3 +28,14 @@ urllib3==2.1.0
 
 # Utilities
 python-dateutil==2.8.2
+
+# Machine Learning (optional, for ML relevance scoring)
+scikit-learn>=1.3.0
+numpy>=1.24.0
+
+# Export Formats
+openpyxl>=3.1.0  # Excel/XLSX export
+pyyaml>=6.0  # YAML export
+
+# Threat Intelligence (optional, requires API keys)
+# Note: Most threat intel APIs are accessed via requests, no additional packages needed

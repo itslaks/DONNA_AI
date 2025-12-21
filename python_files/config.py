@@ -70,6 +70,25 @@ class Config:
     # Search limits
     DEFAULT_DARK_WEB_LIMIT = int(os.environ.get("DEFAULT_DARK_WEB_LIMIT", "25"))
     DEFAULT_SURFACE_WEB_LIMIT = int(os.environ.get("DEFAULT_SURFACE_WEB_LIMIT", "40"))
+    
+    # Deep Web API Keys (optional)
+    SHODAN_API_KEY = os.environ.get("SHODAN_API_KEY")
+    VIRUSTOTAL_API_KEY = os.environ.get("VIRUSTOTAL_API_KEY")
+    CENSYS_API_ID = os.environ.get("CENSYS_API_ID")
+    CENSYS_SECRET = os.environ.get("CENSYS_SECRET")
+    GREYNOISE_API_KEY = os.environ.get("GREYNOISE_API_KEY")
+    HIBP_API_KEY = os.environ.get("HIBP_API_KEY")
+    
+    # Machine Learning
+    ENABLE_ML_RELEVANCE = os.environ.get("ENABLE_ML_RELEVANCE", "1") == "1"
+    ML_MODEL_PATH = os.environ.get("ML_MODEL_PATH", "models/relevance_model.pkl")
+    
+    # Threat Intelligence
+    ENABLE_THREAT_INTEL = os.environ.get("ENABLE_THREAT_INTEL", "1") == "1"
+    ABUSEIPDB_API_KEY = os.environ.get("ABUSEIPDB_API_KEY")
+    
+    # Real-time Collaboration
+    ENABLE_COLLABORATION = os.environ.get("ENABLE_COLLABORATION", "1") == "1"
 
 
 class TestConfig(Config):

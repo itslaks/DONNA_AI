@@ -245,8 +245,16 @@ def normalize_results(results: List[Dict[str, Any]], query: str = "") -> List[Di
             continue
         seen_links.add(link)
         
-        # Calculate relevance score
-        relevance = calculate_relevance_score(r, query) if query else 0.5
+        # Calculate relevance score (use ML if enabled, otherwise rule-based)
+        if query:
+            try:
+                from python_files.ml_relevance import calculate_ml_relevance
+                relevance = calculate_ml_relevance(r, query)
+            except Exception:
+                # Fallback to rule-based if ML fails
+                relevance = calculate_relevance_score(r, query)
+        else:
+            relevance = 0.5
         
         normalized.append(
             {

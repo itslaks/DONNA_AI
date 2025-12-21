@@ -293,6 +293,198 @@ def handle_leave_search_room(data):
     room = _search_room_name(search_id)
     leave_room(room)
     emit("left_search_room", {"room": room, "search_id": search_id})
+    
+    # Update collaboration presence
+    if Config.ENABLE_COLLABORATION:
+        try:
+            from python_files.collaboration import get_collaboration_manager
+            user_id = session.get("user_id", request.sid)
+            collab = get_collaboration_manager()
+            collab.leave_session(search_id, user_id)
+        except:
+            pass
+
+
+# Collaboration event handlers
+@socketio.on("create_shared_session")
+def handle_create_shared_session(data):
+    """Create a shared search session for collaboration."""
+    if not Config.ENABLE_COLLABORATION:
+        emit("error", {"message": "Collaboration is disabled"})
+        return
+    
+    try:
+        from python_files.collaboration import get_collaboration_manager
+        search_id = (data or {}).get("search_id")
+        query = (data or {}).get("query", "")
+        user_id = session.get("user_id", request.sid)
+        
+        if not search_id:
+            emit("error", {"message": "search_id is required"})
+            return
+        
+        collab = get_collaboration_manager()
+        session_data = collab.create_shared_session(search_id, user_id, query)
+        
+        # Join the room
+        room = _search_room_name(search_id)
+        join_room(room)
+        
+        emit("shared_session_created", session_data)
+        socketio.emit("user_joined_session", {
+            "search_id": search_id,
+            "user_id": user_id
+        }, room=room)
+    except Exception as e:
+        emit("error", {"message": str(e)})
+
+
+@socketio.on("join_shared_session")
+def handle_join_shared_session(data):
+    """Join a shared search session."""
+    if not Config.ENABLE_COLLABORATION:
+        emit("error", {"message": "Collaboration is disabled"})
+        return
+    
+    try:
+        from python_files.collaboration import get_collaboration_manager
+        search_id = (data or {}).get("search_id")
+        user_id = session.get("user_id", request.sid)
+        
+        if not search_id:
+            emit("error", {"message": "search_id is required"})
+            return
+        
+        collab = get_collaboration_manager()
+        session_data = collab.join_session(search_id, user_id)
+        
+        if not session_data:
+            emit("error", {"message": "Session not found"})
+            return
+        
+        # Join the room
+        room = _search_room_name(search_id)
+        join_room(room)
+        
+        # Update presence
+        collab.update_presence(search_id, user_id)
+        
+        emit("joined_shared_session", session_data)
+        socketio.emit("user_joined_session", {
+            "search_id": search_id,
+            "user_id": user_id
+        }, room=room)
+    except Exception as e:
+        emit("error", {"message": str(e)})
+
+
+@socketio.on("add_comment")
+def handle_add_comment(data):
+    """Add a comment to a search result."""
+    if not Config.ENABLE_COLLABORATION:
+        emit("error", {"message": "Collaboration is disabled"})
+        return
+    
+    try:
+        from python_files.collaboration import get_collaboration_manager
+        search_id = (data or {}).get("search_id")
+        result_id = (data or {}).get("result_id")
+        comment = (data or {}).get("comment")
+        user_id = session.get("user_id", request.sid)
+        
+        if not all([search_id, result_id, comment]):
+            emit("error", {"message": "search_id, result_id, and comment are required"})
+            return
+        
+        collab = get_collaboration_manager()
+        comment_data = collab.add_comment(search_id, user_id, result_id, comment)
+        
+        # Broadcast to all users in the session
+        room = _search_room_name(search_id)
+        socketio.emit("comment_added", comment_data, room=room)
+    except Exception as e:
+        emit("error", {"message": str(e)})
+
+
+@socketio.on("get_comments")
+def handle_get_comments(data):
+    """Get comments for a search or result."""
+    if not Config.ENABLE_COLLABORATION:
+        emit("error", {"message": "Collaboration is disabled"})
+        return
+    
+    try:
+        from python_files.collaboration import get_collaboration_manager
+        search_id = (data or {}).get("search_id")
+        result_id = (data or {}).get("result_id")
+        
+        if not search_id:
+            emit("error", {"message": "search_id is required"})
+            return
+        
+        collab = get_collaboration_manager()
+        comments = collab.get_comments(search_id, result_id)
+        
+        emit("comments", {"search_id": search_id, "result_id": result_id, "comments": comments})
+    except Exception as e:
+        emit("error", {"message": str(e)})
+
+
+@socketio.on("add_annotation")
+def handle_add_annotation(data):
+    """Add an annotation to a search result."""
+    if not Config.ENABLE_COLLABORATION:
+        emit("error", {"message": "Collaboration is disabled"})
+        return
+    
+    try:
+        from python_files.collaboration import get_collaboration_manager
+        search_id = (data or {}).get("search_id")
+        result_id = (data or {}).get("result_id")
+        annotation_type = (data or {}).get("type", "note")
+        annotation_data = (data or {}).get("data", {})
+        user_id = session.get("user_id", request.sid)
+        
+        if not all([search_id, result_id]):
+            emit("error", {"message": "search_id and result_id are required"})
+            return
+        
+        collab = get_collaboration_manager()
+        annotation = collab.add_annotation(search_id, user_id, result_id, annotation_type, annotation_data)
+        
+        # Broadcast to all users in the session
+        room = _search_room_name(search_id)
+        socketio.emit("annotation_added", annotation, room=room)
+    except Exception as e:
+        emit("error", {"message": str(e)})
+
+
+@socketio.on("update_presence")
+def handle_update_presence(data):
+    """Update user presence in a session."""
+    if not Config.ENABLE_COLLABORATION:
+        return
+    
+    try:
+        from python_files.collaboration import get_collaboration_manager
+        search_id = (data or {}).get("search_id")
+        user_id = session.get("user_id", request.sid)
+        
+        if not search_id:
+            return
+        
+        collab = get_collaboration_manager()
+        collab.update_presence(search_id, user_id)
+        
+        # Broadcast presence update
+        room = _search_room_name(search_id)
+        active_users = collab.get_presence(search_id)
+        socketio.emit("presence_updated", {
+            "search_id": search_id,
+            "active_users": active_users
+        }, room=room)
+    except:
+        pass
 
 
 def emit_search_progress(search_id: str, payload: Dict[str, Any], event: str = "search_progress") -> None:

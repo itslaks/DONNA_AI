@@ -158,7 +158,9 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             })
             try:
                 from python_files.advanced_scraper import search_deep_web
-                deep_web_results = search_deep_web(query, sources=["github", "archive"])
+                # Use more deep web sources if available
+                deep_sources = ["github", "archive", "pastebin", "haveibeenpwned", "urlscan"]
+                deep_web_results = search_deep_web(query, sources=deep_sources)
                 if deep_web_results:
                     all_results.extend(deep_web_results)
                     logger.info(f"[{search_id}] Found {len(deep_web_results)} deep web results")
@@ -168,6 +170,17 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         
         # Normalize and deduplicate results, with relevance scoring
         all_results = normalize_results(all_results, query=query)
+        
+        # Enrich results with threat intelligence
+        try:
+            from python_files.config import Config
+            if Config.ENABLE_THREAT_INTEL:
+                from python_files.threat_intelligence import get_threat_intel
+                threat_intel = get_threat_intel()
+                all_results = threat_intel.enrich_results(all_results, query)
+                logger.info(f"[{search_id}] Enriched results with threat intelligence")
+        except Exception as e:
+            logger.debug(f"[{search_id}] Threat intelligence enrichment error (non-critical): {e}")
         
         # Filter out low-relevance results (less aggressive filtering)
         # Only filter if we have many results, and use a lower threshold

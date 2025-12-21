@@ -9,7 +9,10 @@ from datetime import datetime
 import uuid
 
 # Import from your modules
-from python_files.exporter import export_pdf, export_markdown, export_json, export_csv 
+from python_files.exporter import (
+    export_pdf, export_markdown, export_json, export_csv,
+    export_xml, export_html, export_excel, export_yaml
+) 
 from python_files.models import get_search, list_searches
 
 from app import record_search_in_session, update_search_status_in_session
@@ -209,6 +212,22 @@ def export_report():
             buf = export_csv(table)
             mimetype = 'text/csv'
             filename = f'donna_export_{datetime.now().strftime("%Y%m%d_%H%M%S")}.csv'
+        elif format_type == 'xml':
+            buf = export_xml(report)
+            mimetype = 'application/xml'
+            filename = f'donna_report_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xml'
+        elif format_type == 'html':
+            buf = export_html(report)
+            mimetype = 'text/html'
+            filename = f'donna_report_{datetime.now().strftime("%Y%m%d_%H%M%S")}.html'
+        elif format_type in ['excel', 'xlsx']:
+            buf = export_excel(report)
+            mimetype = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            filename = f'donna_report_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
+        elif format_type == 'yaml':
+            buf = export_yaml(report)
+            mimetype = 'application/x-yaml'
+            filename = f'donna_report_{datetime.now().strftime("%Y%m%d_%H%M%S")}.yaml'
         else:  # json
             buf = export_json(report)
             mimetype = 'application/json'
@@ -308,4 +327,50 @@ def clear_cache():
         })
     except Exception as e:
         current_app.logger.error(f"Error clearing cache: {e}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/collaboration/session/<search_id>', methods=['GET'])
+def get_collaboration_session(search_id):
+    """Get collaboration session information."""
+    try:
+        from python_files.config import Config
+        if not Config.ENABLE_COLLABORATION:
+            return jsonify({'error': 'Collaboration is disabled'}), 403
+        
+        from python_files.collaboration import get_collaboration_manager
+        collab = get_collaboration_manager()
+        summary = collab.get_session_summary(search_id)
+        return jsonify(summary)
+    except Exception as e:
+        current_app.logger.error(f"Error getting collaboration session: {e}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/collaboration/share', methods=['POST'])
+def share_search():
+    """Share a search session."""
+    try:
+        from python_files.config import Config
+        if not Config.ENABLE_COLLABORATION:
+            return jsonify({'error': 'Collaboration is disabled'}), 403
+        
+        data = request.json or {}
+        search_id = data.get('search_id')
+        is_public = data.get('is_public', False)
+        
+        if not search_id:
+            return jsonify({'error': 'search_id is required'}), 400
+        
+        from python_files.collaboration import get_collaboration_manager
+        collab = get_collaboration_manager()
+        session_data = collab.share_search(search_id, is_public)
+        
+        return jsonify({
+            'success': True,
+            'session': session_data,
+            'share_token': session_data.get('share_token') if is_public else None
+        })
+    except Exception as e:
+        current_app.logger.error(f"Error sharing search: {e}", exc_info=True)
         return jsonify({'error': str(e)}), 500

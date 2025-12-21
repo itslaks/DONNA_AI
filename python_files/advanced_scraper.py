@@ -7,6 +7,7 @@ Enhanced with advanced techniques for surface, deep, and dark web
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 import time
@@ -69,6 +70,10 @@ DEEP_WEB_SOURCES = [
     {"type": "github", "name": "GitHub Search", "enabled": True},
     {"type": "pastebin", "name": "Pastebin Search", "enabled": True},
     {"type": "archive", "name": "Archive.org", "enabled": True},
+    {"type": "censys", "name": "Censys (if API key)", "enabled": False},
+    {"type": "haveibeenpwned", "name": "HaveIBeenPwned", "enabled": True},
+    {"type": "urlscan", "name": "URLScan.io", "enabled": True},
+    {"type": "greynoise", "name": "GreyNoise (if API key)", "enabled": False},
 ]
 
 # Enhanced Dark Web Engines
@@ -508,6 +513,405 @@ def search_archive_org(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     return results
 
 
+def search_pastebin(query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """
+    Search Pastebin for pastes containing the query.
+    Note: Pastebin doesn't have a public API, so we search via web scraping.
+    """
+    results = []
+    try:
+        # Pastebin search URL (may require authentication for full access)
+        url = f"https://pastebin.com/search?q={quote_plus(query)}"
+        response = requests.get(url, headers=_get_headers(), timeout=15)
+        
+        if response.status_code == 200:
+            soup = BeautifulSoup(response.text, 'html.parser')
+            # Look for paste links
+            for link in soup.find_all('a', href=re.compile(r'/raw/[a-zA-Z0-9]+')):
+                paste_id = link.get('href', '').split('/')[-1]
+                paste_url = f"https://pastebin.com/{paste_id}"
+                
+                results.append({
+                    "title": f"Pastebin: {paste_id}",
+                    "snippet": f"Paste containing '{query}'",
+                    "link": paste_url,
+                    "type": "pastebin",
+                    "source": "pastebin",
+                    "relevance_score": 0.6,
+                    "metadata": {"paste_id": paste_id}
+                })
+                if len(results) >= limit:
+                    break
+    except Exception as e:
+        print(f"[PASTEBIN] Search error: {str(e)[:100]}")
+    
+    return results
+
+
+def search_whois(domain: str) -> List[Dict[str, Any]]:
+    """
+    Query WHOIS information for a domain.
+    Uses public WHOIS services.
+    """
+    results = []
+    try:
+        # Extract domain from query if it's a URL
+        domain_clean = domain.strip()
+        if '://' in domain_clean:
+            domain_clean = urlparse(domain_clean).netloc
+        domain_clean = domain_clean.replace('www.', '')
+        
+        # Use whoisxmlapi.com free API (or similar)
+        url = f"https://www.whoisxmlapi.com/whoisserver/WhoisService?apiKey=free&domainName={domain_clean}&outputFormat=JSON"
+        response = requests.get(url, headers=_get_headers(), timeout=15)
+        
+        if response.status_code == 200:
+            data = response.json()
+            whois_data = data.get('WhoisRecord', {})
+            
+            results.append({
+                "title": f"WHOIS: {domain_clean}",
+                "snippet": f"Registrar: {whois_data.get('registrarName', 'Unknown')}, Created: {whois_data.get('createdDate', 'Unknown')}",
+                "link": f"https://www.whois.com/whois/{domain_clean}",
+                "type": "whois",
+                "source": "whois",
+                "relevance_score": 0.8,
+                "metadata": {
+                    "domain": domain_clean,
+                    "registrar": whois_data.get('registrarName', ''),
+                    "created": whois_data.get('createdDate', ''),
+                    "expires": whois_data.get('expiresDate', ''),
+                }
+            })
+    except Exception as e:
+        print(f"[WHOIS] Query error: {str(e)[:100]}")
+    
+    return results
+
+
+def search_dns(domain: str) -> List[Dict[str, Any]]:
+    """
+    Query DNS records for a domain.
+    """
+    results = []
+    try:
+        import socket
+        domain_clean = domain.strip()
+        if '://' in domain_clean:
+            domain_clean = urlparse(domain_clean).netloc
+        domain_clean = domain_clean.replace('www.', '')
+        
+        # Get A record
+        try:
+            ip = socket.gethostbyname(domain_clean)
+            results.append({
+                "title": f"DNS A Record: {domain_clean}",
+                "snippet": f"IP Address: {ip}",
+                "link": f"https://dnschecker.org/#A/{domain_clean}",
+                "type": "dns",
+                "source": "dns",
+                "relevance_score": 0.7,
+                "metadata": {"domain": domain_clean, "ip": ip, "record_type": "A"}
+            })
+        except:
+            pass
+        
+        # Get MX records
+        try:
+            mx_records = socket.getaddrinfo(domain_clean, None, socket.AF_INET)
+            if mx_records:
+                results.append({
+                    "title": f"DNS MX Records: {domain_clean}",
+                    "snippet": f"Found {len(mx_records)} MX records",
+                    "link": f"https://dnschecker.org/#MX/{domain_clean}",
+                    "type": "dns",
+                    "source": "dns",
+                    "relevance_score": 0.6,
+                    "metadata": {"domain": domain_clean, "record_type": "MX"}
+                })
+        except:
+            pass
+    except Exception as e:
+        print(f"[DNS] Query error: {str(e)[:100]}")
+    
+    return results
+
+
+def search_shodan(query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """
+    Search Shodan for IPs, domains, and services.
+    Requires SHODAN_API_KEY in environment.
+    """
+    results = []
+    try:
+        from python_files.config import Config
+        api_key = os.environ.get("SHODAN_API_KEY")
+        
+        if not api_key:
+            return results
+        
+        url = f"https://api.shodan.io/shodan/host/search?key={api_key}&query={quote_plus(query)}"
+        response = requests.get(url, headers=_get_headers(), timeout=15)
+        
+        if response.status_code == 200:
+            data = response.json()
+            for match in data.get('matches', [])[:limit]:
+                ip = match.get('ip_str', '')
+                org = match.get('org', 'Unknown')
+                port = match.get('port', '')
+                
+                results.append({
+                    "title": f"Shodan: {ip}:{port}",
+                    "snippet": f"Organization: {org}, Port: {port}",
+                    "link": f"https://www.shodan.io/host/{ip}",
+                    "type": "shodan",
+                    "source": "shodan",
+                    "relevance_score": 0.8,
+                    "metadata": {
+                        "ip": ip,
+                        "port": port,
+                        "org": org,
+                        "product": match.get('product', ''),
+                    }
+                })
+    except Exception as e:
+        print(f"[SHODAN] Search error: {str(e)[:100]}")
+    
+    return results
+
+
+def search_virustotal(query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """
+    Search VirusTotal for threat intelligence.
+    Requires VIRUSTOTAL_API_KEY in environment.
+    """
+    results = []
+    try:
+        api_key = os.environ.get("VIRUSTOTAL_API_KEY")
+        
+        if not api_key:
+            return results
+        
+        # Check if query is a domain, IP, or hash
+        if re.match(r'^[a-fA-F0-9]{32,64}$', query):
+            # Hash lookup
+            url = f"https://www.virustotal.com/vtapi/v2/file/report?apikey={api_key}&resource={query}"
+        elif re.match(r'^\d+\.\d+\.\d+\.\d+$', query) or '.' in query:
+            # IP or domain lookup
+            url = f"https://www.virustotal.com/vtapi/v2/ip-address/report?apikey={api_key}&ip={query}"
+        else:
+            return results
+        
+        response = requests.get(url, headers=_get_headers(), timeout=15)
+        
+        if response.status_code == 200:
+            data = response.json()
+            if data.get('response_code') == 1:
+                positives = data.get('positives', 0)
+                total = data.get('total', 0)
+                
+                results.append({
+                    "title": f"VirusTotal: {query}",
+                    "snippet": f"Detections: {positives}/{total}",
+                    "link": data.get('permalink', f"https://www.virustotal.com/gui/search/{query}"),
+                    "type": "virustotal",
+                    "source": "virustotal",
+                    "relevance_score": 0.9 if positives > 0 else 0.7,
+                    "metadata": {
+                        "positives": positives,
+                        "total": total,
+                        "scan_date": data.get('scan_date', ''),
+                    }
+                })
+    except Exception as e:
+        print(f"[VIRUSTOTAL] Search error: {str(e)[:100]}")
+    
+    return results
+
+
+def search_censys(query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """
+    Search Censys for internet-wide scanning data.
+    Requires CENSYS_API_ID and CENSYS_SECRET in environment.
+    """
+    results = []
+    try:
+        api_id = os.environ.get("CENSYS_API_ID")
+        api_secret = os.environ.get("CENSYS_SECRET")
+        
+        if not api_id or not api_secret:
+            return results
+        
+        url = f"https://search.censys.io/api/v1/search/ipv4"
+        auth = (api_id, api_secret)
+        payload = {"q": query, "per_page": limit}
+        
+        response = requests.post(url, json=payload, auth=auth, headers=_get_headers(), timeout=15)
+        
+        if response.status_code == 200:
+            data = response.json()
+            for result in data.get('results', [])[:limit]:
+                ip = result.get('ip', '')
+                
+                results.append({
+                    "title": f"Censys: {ip}",
+                    "snippet": f"Protocols: {', '.join(result.get('protocols', [])[:3])}",
+                    "link": f"https://search.censys.io/hosts/{ip}",
+                    "type": "censys",
+                    "source": "censys",
+                    "relevance_score": 0.75,
+                    "metadata": {
+                        "ip": ip,
+                        "protocols": result.get('protocols', []),
+                    }
+                })
+    except Exception as e:
+        print(f"[CENSYS] Search error: {str(e)[:100]}")
+    
+    return results
+
+
+def search_haveibeenpwned(email_or_domain: str) -> List[Dict[str, Any]]:
+    """
+    Check HaveIBeenPwned for breached accounts/domains.
+    """
+    results = []
+    try:
+        # Check if it's an email or domain
+        if '@' in email_or_domain:
+            # Email breach check
+            email_hash = hashlib.sha1(email_or_domain.lower().encode()).hexdigest().upper()
+            prefix = email_hash[:5]
+            suffix = email_hash[5:]
+            
+            url = f"https://api.pwnedpasswords.com/range/{prefix}"
+            response = requests.get(url, headers=_get_headers(), timeout=15)
+            
+            if response.status_code == 200:
+                for line in response.text.splitlines():
+                    if line.startswith(suffix):
+                        count = int(line.split(':')[1])
+                        results.append({
+                            "title": f"HaveIBeenPwned: {email_or_domain}",
+                            "snippet": f"Found in {count} breaches",
+                            "link": f"https://haveibeenpwned.com/account/{email_or_domain}",
+                            "type": "haveibeenpwned",
+                            "source": "haveibeenpwned",
+                            "relevance_score": 0.9 if count > 0 else 0.3,
+                            "metadata": {"breach_count": count, "type": "email"}
+                        })
+                        break
+        else:
+            # Domain breach check (requires API key for v3)
+            api_key = os.environ.get("HIBP_API_KEY")
+            if api_key:
+                url = f"https://haveibeenpwned.com/api/v3/breacheddomain/{email_or_domain}"
+                headers = _get_headers()
+                headers["hibp-api-key"] = api_key
+                response = requests.get(url, headers=headers, timeout=15)
+                
+                if response.status_code == 200:
+                    breaches = response.json()
+                    results.append({
+                        "title": f"HaveIBeenPwned Domain: {email_or_domain}",
+                        "snippet": f"Found in {len(breaches)} domain breaches",
+                        "link": f"https://haveibeenpwned.com/Domain/{email_or_domain}",
+                        "type": "haveibeenpwned",
+                        "source": "haveibeenpwned",
+                        "relevance_score": 0.9 if breaches else 0.3,
+                        "metadata": {"breach_count": len(breaches), "type": "domain", "breaches": breaches}
+                    })
+    except Exception as e:
+        print(f"[HIBP] Search error: {str(e)[:100]}")
+    
+    return results
+
+
+def search_urlscan(query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """
+    Search URLScan.io for URL analysis and screenshots.
+    """
+    results = []
+    try:
+        # Check if query is a URL
+        if not query.startswith(('http://', 'https://')):
+            # Try to construct URL
+            if '.' in query:
+                query = f"https://{query}"
+            else:
+                return results
+        
+        # Submit URL for scanning
+        url = "https://urlscan.io/api/v1/scan/"
+        payload = {"url": query, "public": "on"}
+        response = requests.post(url, json=payload, headers=_get_headers(), timeout=30)
+        
+        if response.status_code == 200:
+            data = response.json()
+            scan_id = data.get('uuid', '')
+            result_url = f"https://urlscan.io/result/{scan_id}/"
+            
+            results.append({
+                "title": f"URLScan: {query}",
+                "snippet": f"Scan submitted, ID: {scan_id}",
+                "link": result_url,
+                "type": "urlscan",
+                "source": "urlscan",
+                "relevance_score": 0.7,
+                "metadata": {"scan_id": scan_id, "url": query}
+            })
+    except Exception as e:
+        print(f"[URLSCAN] Search error: {str(e)[:100]}")
+    
+    return results
+
+
+def search_greynoise(query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """
+    Search GreyNoise for IP reputation and threat intelligence.
+    Requires GREYNOISE_API_KEY in environment.
+    """
+    results = []
+    try:
+        api_key = os.environ.get("GREYNOISE_API_KEY")
+        
+        if not api_key:
+            return results
+        
+        # Check if query is an IP
+        if re.match(r'^\d+\.\d+\.\d+\.\d+$', query):
+            url = f"https://api.greynoise.io/v3/community/{query}"
+            headers = _get_headers()
+            headers["key"] = api_key
+            
+            response = requests.get(url, headers=headers, timeout=15)
+            
+            if response.status_code == 200:
+                data = response.json()
+                noise = data.get('noise', False)
+                riot = data.get('riot', False)
+                classification = data.get('classification', 'unknown')
+                
+                results.append({
+                    "title": f"GreyNoise: {query}",
+                    "snippet": f"Classification: {classification}, Noise: {noise}, Riot: {riot}",
+                    "link": f"https://www.greynoise.io/viz/ip/{query}",
+                    "type": "greynoise",
+                    "source": "greynoise",
+                    "relevance_score": 0.85 if noise or classification == 'malicious' else 0.6,
+                    "metadata": {
+                        "ip": query,
+                        "noise": noise,
+                        "riot": riot,
+                        "classification": classification,
+                    }
+                })
+    except Exception as e:
+        print(f"[GREYNOISE] Search error: {str(e)[:100]}")
+    
+    return results
+
+
 def search_deep_web(query: str, sources: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     """
     Search deep web sources (databases, APIs, specialized sources).
@@ -515,7 +919,7 @@ def search_deep_web(query: str, sources: Optional[List[str]] = None) -> List[Dic
     results = []
     
     if sources is None:
-        sources = ["github", "archive"]
+        sources = ["github", "archive", "pastebin", "haveibeenpwned", "urlscan"]
     
     # Search GitHub
     if "github" in sources:
@@ -527,6 +931,60 @@ def search_deep_web(query: str, sources: Optional[List[str]] = None) -> List[Dic
     if "archive" in sources:
         archive_results = search_archive_org(query, limit=10)
         results.extend(archive_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search Pastebin
+    if "pastebin" in sources:
+        pastebin_results = search_pastebin(query, limit=10)
+        results.extend(pastebin_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search WHOIS (if query looks like a domain)
+    if "whois" in sources and ('.' in query and not query.startswith('http')):
+        whois_results = search_whois(query)
+        results.extend(whois_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search DNS (if query looks like a domain)
+    if "dns" in sources and ('.' in query and not query.startswith('http')):
+        dns_results = search_dns(query)
+        results.extend(dns_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search Shodan (requires API key)
+    if "shodan" in sources:
+        shodan_results = search_shodan(query, limit=10)
+        results.extend(shodan_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search VirusTotal (requires API key)
+    if "virustotal" in sources:
+        virustotal_results = search_virustotal(query, limit=10)
+        results.extend(virustotal_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search Censys (requires API key)
+    if "censys" in sources:
+        censys_results = search_censys(query, limit=10)
+        results.extend(censys_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search HaveIBeenPwned
+    if "haveibeenpwned" in sources:
+        hibp_results = search_haveibeenpwned(query)
+        results.extend(hibp_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search URLScan
+    if "urlscan" in sources:
+        urlscan_results = search_urlscan(query, limit=10)
+        results.extend(urlscan_results)
+        _random_delay(0.5, 1.5)
+    
+    # Search GreyNoise (requires API key)
+    if "greynoise" in sources:
+        greynoise_results = search_greynoise(query, limit=10)
+        results.extend(greynoise_results)
         _random_delay(0.5, 1.5)
     
     return results
