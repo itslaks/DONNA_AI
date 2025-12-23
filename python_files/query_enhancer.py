@@ -31,6 +31,28 @@ STOP_WORDS = {
 }
 
 
+# Lightweight patterns to understand what the user is searching for.
+# This helps us route queries like emails, IPs, usernames, and company names
+# to the most relevant data sources and boost matching results.
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+IPV4_RE = re.compile(
+    r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b"
+)
+IPV6_RE = re.compile(
+    r"\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b|"
+    r"\b::1\b|"
+    r"\b(?:[0-9a-fA-F]{1,4}:)*::(?:[0-9a-fA-F]{1,4}:)*[0-9a-fA-F]{1,4}\b"
+)
+DOMAIN_RE = re.compile(
+    r"\b[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?"
+    r"(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*"
+    r"\.[a-zA-Z]{2,}\b"
+)
+BTC_RE = re.compile(r"\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b")
+ETH_RE = re.compile(r"\b0x[a-fA-F0-9]{40}\b")
+HASH_RE = re.compile(r"\b[a-fA-F0-9]{32,64}\b")
+
+
 def expand_query(query: str) -> List[str]:
     """
     Expand query with related terms for better search coverage.
@@ -62,6 +84,64 @@ def expand_query(query: str) -> List[str]:
         variations.append(' '.join(words[1:]))
     
     return variations[:5]  # Limit to 5 variations
+
+
+def detect_query_intent(query: str) -> Dict[str, Any]:
+    """
+    Detect what kind of thing the user is searching for.
+
+    Returns a dict like:
+        {
+            "type": "email" | "ip" | "domain" | "username" | "company" | "hash" | "crypto" | "generic",
+            "value": original_query_string
+        }
+
+    This is intentionally lightweight (no heavy ML) so it can run on every search.
+    """
+    q = (query or "").strip()
+    q_lower = q.lower()
+
+    # Exact entity-style matches first
+    if EMAIL_RE.fullmatch(q):
+        return {"type": "email", "value": q}
+
+    if IPV4_RE.fullmatch(q) or IPV6_RE.fullmatch(q):
+        return {"type": "ip", "value": q}
+
+    # Pure domain (no scheme/path)
+    if DOMAIN_RE.fullmatch(q) and " " not in q:
+        return {"type": "domain", "value": q}
+
+    # Crypto addresses
+    if BTC_RE.fullmatch(q):
+        return {"type": "crypto_btc", "value": q}
+    if ETH_RE.fullmatch(q):
+        return {"type": "crypto_eth", "value": q}
+
+    # Hashes (MD5/SHA-1/SHA-256 etc.)
+    if HASH_RE.fullmatch(q):
+        return {"type": "hash", "value": q}
+
+    # Username heuristics: no spaces, reasonable length, mostly word chars
+    if " " not in q and 3 <= len(q) <= 32 and re.fullmatch(r"[A-Za-z0-9._-]+", q):
+        return {"type": "username", "value": q}
+
+    # Company / organisation name heuristics:
+    # - multiple words
+    # - contains common company suffixes OR looks like a proper-noun phrase
+    words = q.strip().split()
+    if len(words) >= 2:
+        suffixes = ("inc", "inc.", "corp", "corp.", "ltd", "ltd.", "llc", "gmbh", "plc", "sa", "ag")
+        if any(w.lower().rstrip(".,") in suffixes for w in words):
+            return {"type": "company", "value": q}
+
+        # Heuristic: at least 2 words start with uppercase → likely a proper name
+        proper_words = [w for w in words if w[:1].isupper()]
+        if len(proper_words) >= 2:
+            return {"type": "company", "value": q}
+
+    # Fallback
+    return {"type": "generic", "value": q}
 
 
 def extract_keywords(query: str) -> List[str]:

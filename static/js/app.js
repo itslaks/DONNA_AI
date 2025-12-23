@@ -8,6 +8,8 @@ import { initParticles } from "./particles.js";
 import { initRealtimeAnalytics, updateRealtimeAnalytics, resetAnalytics } from "./realtime-analytics.js";
 import { initKeyboardShortcuts } from "./keyboard-shortcuts.js";
 import { initAnalyticsDashboard, refreshAnalytics } from "./analytics-dashboard.js";
+// Authentication removed - no login/register required
+import UIEnhancer from "./ui-enhancements.js";
 
 // ============================================================================
 // UTILITY FUNCTIONS
@@ -135,7 +137,7 @@ const Toast = {
 
     const span = document.createElement("span");
     span.textContent = message;
-    
+
     el.appendChild(icon);
     el.appendChild(span);
     this.container.appendChild(el);
@@ -183,7 +185,7 @@ window.Toast = Toast;
 function showKeyboardShortcutsModal() {
   // Check if modal already exists
   let modal = document.getElementById('keyboard-shortcuts-modal');
-  
+
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'keyboard-shortcuts-modal';
@@ -201,10 +203,10 @@ function showKeyboardShortcutsModal() {
       justify-content: center;
       animation: fadeIn 0.3s ease-out;
     `;
-    
+
     const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
     const cmdKey = isMac ? '⌘' : 'Ctrl';
-    
+
     modal.innerHTML = `
       <div style="
         background: var(--glass-bg);
@@ -288,7 +290,7 @@ function showKeyboardShortcutsModal() {
         </div>
       </div>
     `;
-    
+
     // Add styles for shortcut rows
     const style = document.createElement('style');
     style.textContent = `
@@ -343,15 +345,15 @@ function showKeyboardShortcutsModal() {
       }
     `;
     document.head.appendChild(style);
-    
+
     document.body.appendChild(modal);
-    
+
     // Close button handler
     document.getElementById('close-shortcuts-modal').addEventListener('click', () => {
       modal.style.animation = 'fadeOut 0.3s ease-out';
       setTimeout(() => modal.remove(), 300);
     });
-    
+
     // Close on backdrop click
     modal.addEventListener('click', (e) => {
       if (e.target === modal) {
@@ -359,7 +361,7 @@ function showKeyboardShortcutsModal() {
         setTimeout(() => modal.remove(), 300);
       }
     });
-    
+
     // Close on Escape
     const escapeHandler = (e) => {
       if (e.key === 'Escape') {
@@ -385,24 +387,42 @@ const API = {
 
   async get(path) {
     const url = path.startsWith('http') ? path : `${this.baseURL}${path}`;
-    
+
     console.log(`🌐 API GET: ${url}`);
-    
+
     try {
-      const res = await fetch(url, { 
-        headers: { "Content-Type": "application/json" },
-        credentials: 'same-origin'  // Important for session cookies
+      // Authentication removed - no headers needed
+      const headers = { "Content-Type": "application/json" };
+
+      const res = await fetch(url, {
+        headers: headers,
+        credentials: 'same-origin',  // Important for session cookies
+        signal: AbortSignal.timeout(30000)  // 30 second timeout
+      }).catch(fetchError => {
+        console.error(`Fetch error for ${url}:`, fetchError);
+        if (fetchError.name === 'AbortError') {
+          throw new Error('Request timeout - server took too long to respond');
+        }
+        throw new Error(`Network error: ${fetchError.message}`);
       });
+
       // Check if response is JSON before parsing
       const contentType = res.headers.get("content-type");
       if (!contentType || !contentType.includes("application/json")) {
         const text = await res.text();
+        console.error(`Non-JSON response from ${url}:`, text.substring(0, 200));
         throw new Error(`Server returned ${res.status} ${res.statusText}. Response: ${text.substring(0, 100)}`);
       }
-      
+
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || data.message || `HTTP ${res.status}: ${res.statusText}`);
+        // Handle errors
+        if (res.status === 401) {
+          throw new Error('Unauthorized access');
+        }
+        const errorMsg = data.error || data.message || `HTTP ${res.status}: ${res.statusText}`;
+        console.error(`API error response [${url}]:`, errorMsg);
+        throw new Error(errorMsg);
       }
       return data;
     } catch (err) {
@@ -422,27 +442,44 @@ const API = {
 
   async post(path, body) {
     const url = path.startsWith('http') ? path : `${this.baseURL}${path}`;
-    
+
     console.log(`🌐 API POST: ${url}`, body);
-    
+
     try {
+      // Authentication removed - no headers needed
+      const headers = { "Content-Type": "application/json" };
+
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: headers,
         credentials: 'same-origin',  // Important for session cookies
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30000)  // 30 second timeout
+      }).catch(fetchError => {
+        console.error(`Fetch error for ${url}:`, fetchError);
+        if (fetchError.name === 'AbortError') {
+          throw new Error('Request timeout - server took too long to respond');
+        }
+        throw new Error(`Network error: ${fetchError.message}`);
       });
-      
+
       // Check if response is JSON before parsing
       const contentType = res.headers.get("content-type");
       if (!contentType || !contentType.includes("application/json")) {
         const text = await res.text();
+        console.error(`Non-JSON response from ${url}:`, text.substring(0, 200));
         throw new Error(`Server returned ${res.status} ${res.statusText}. Response: ${text.substring(0, 100)}`);
       }
-      
+
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || data.message || `HTTP ${res.status}: ${res.statusText}`);
+        // Handle errors
+        if (res.status === 401) {
+          throw new Error('Unauthorized access');
+        }
+        const errorMsg = data.error || data.message || `HTTP ${res.status}: ${res.statusText}`;
+        console.error(`API error response [${url}]:`, errorMsg);
+        throw new Error(errorMsg);
       }
       return data;
     } catch (err) {
@@ -474,7 +511,7 @@ const API = {
 
   async export(format, report, table) {
     const url = `${this.baseURL}/api/export`;
-    
+
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -482,7 +519,7 @@ const API = {
         credentials: 'same-origin',
         body: JSON.stringify({ format, report, table }),
       });
-      
+
       if (!res.ok) {
         const contentType = res.headers.get("content-type");
         if (contentType && contentType.includes("application/json")) {
@@ -492,25 +529,25 @@ const API = {
           throw new Error(`Export failed: ${res.status} ${res.statusText}`);
         }
       }
-      
+
       // Handle file download
       const blob = await res.blob();
       const downloadUrl = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = downloadUrl;
-      
+
       // Extract filename from Content-Disposition header
       const disposition = res.headers.get("content-disposition");
-      const filename = disposition 
+      const filename = disposition
         ? disposition.split("filename=")[1]?.replace(/"/g, "")
         : `donna_export_${Date.now()}.${format}`;
-      
+
       a.download = filename;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(downloadUrl);
       document.body.removeChild(a);
-      
+
       Toast.success(`Export downloaded: ${filename}`);
     } catch (err) {
       console.error("Export error:", err);
@@ -561,17 +598,17 @@ function setConnectionStatus(label, color) {
 
 function setSearchStatus(phase, message, progress, additionalData = {}) {
   if (!UI.statusPanel) return;
-  
+
   UI.statusPanel.classList.remove("hidden");
   UI.statusSubtitle.textContent = message || "Processing...";
-  
+
   // Ensure progress is between 0 and 100
   const clampedProgress = Math.max(0, Math.min(progress || 0, 100));
-  
+
   // Update progress bar with smooth animation
   UI.statusProgressFill.style.width = `${clampedProgress}%`;
   UI.statusProgressFill.style.transition = "width 0.3s ease-in-out";
-  
+
   // Update step indicators with new structure
   const phaseMap = {
     tor: "tor",
@@ -586,22 +623,22 @@ function setSearchStatus(phase, message, progress, additionalData = {}) {
   const currentStep = phaseMap[phase] || phase;
   const stepOrder = ["tor", "searching", "scraping", "processing", "completed"];
   const currentIndex = stepOrder.indexOf(currentStep);
-  
+
   // Update step cards
   UI.statusSteps.querySelectorAll(".step-card").forEach((card) => {
     const stepPhase = card.getAttribute("data-phase");
     const stateSpan = card.querySelector(".step-state");
     if (!stateSpan || !stepPhase) return;
-    
+
     // Remove all state classes
     card.classList.remove("active", "completed", "failed");
-    
+
     if (stepPhase === currentStep) {
       stateSpan.textContent = "Active";
       card.classList.add("active");
     } else {
       const stepIndex = stepOrder.indexOf(stepPhase);
-      
+
       if (stepIndex < currentIndex && currentIndex >= 0) {
         stateSpan.textContent = "✓ Complete";
         card.classList.add("completed");
@@ -613,7 +650,7 @@ function setSearchStatus(phase, message, progress, additionalData = {}) {
       }
     }
   });
-  
+
   // Log additional data if available
   if (additionalData.results_count !== undefined) {
     console.log(`📊 Results found: ${additionalData.results_count}`);
@@ -629,7 +666,7 @@ function setSearchStatus(phase, message, progress, additionalData = {}) {
 function clearSearchStatus() {
   if (!UI.statusPanel) return;
   UI.statusPanel.classList.add("hidden");
-  
+
   if (UI.statusProgressFill) {
     UI.statusProgressFill.style.width = "0%";
   }
@@ -639,7 +676,7 @@ function clearSearchStatus() {
   if (UI.statusSubtitle) {
     UI.statusSubtitle.textContent = "";
   }
-  
+
   // Reset all step cards
   if (UI.statusSteps) {
     UI.statusSteps.querySelectorAll(".step-card").forEach((card) => {
@@ -658,7 +695,7 @@ function clearSearchStatus() {
 
 function switchView(view) {
   state.activeView = view;
-  
+
   const viewMap = {
     home: UI.heroSection,
     search: UI.reportView,
@@ -666,15 +703,15 @@ function switchView(view) {
     news: UI.newsPanel,
     analytics: UI.analyticsPanel,
   };
-  
+
   // Hide all views
   Object.values(viewMap).forEach((el) => el && el.classList.add("hidden"));
-  
+
   // Show active view
   if (viewMap[view]) {
     viewMap[view].classList.remove("hidden");
   }
-  
+
   // Update navigation active state
   UI.sidebarItems.forEach((item) => {
     const itemView = item.getAttribute("data-view");
@@ -682,18 +719,21 @@ function switchView(view) {
   });
 }
 
+// Expose view switcher globally so keyboard-shortcuts module can use it
+window.switchView = switchView;
+
 // ============================================================================
 // SEARCH SUBMISSION HANDLER
 // ============================================================================
 
 async function handleSearchSubmit(e) {
   e.preventDefault();
-  
+
   if (!UI.searchInput) {
     Toast.error("Search input not found");
     return;
   }
-  
+
   const query = UI.searchInput.value.trim();
   if (!query) {
     Toast.info("Please enter a search query");
@@ -702,9 +742,9 @@ async function handleSearchSubmit(e) {
 
   const mode = UI.searchModeHidden?.value || "both";
   const depth = UI.searchDepthHidden?.value || "standard";
-  const advanced = { 
-    depth_profile: depth, 
-    provider_mode: state.providerMode 
+  const advanced = {
+    depth_profile: depth,
+    provider_mode: state.providerMode
   };
 
   try {
@@ -713,33 +753,52 @@ async function handleSearchSubmit(e) {
     UI.searchSubmit.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Queuing...`;
     setSearchStatus("tor", "Submitting search request...", 5);
 
+    console.log("📤 Submitting search:", { query, mode, advanced });
+
     // Submit search to backend
-    const res = await API.startSearch({ query, mode, advanced });
+    let res;
+    try {
+      res = await API.startSearch({ query, mode, advanced });
+      console.log("✅ Search API response:", res);
+    } catch (apiError) {
+      console.error("❌ Search API error:", apiError);
+      throw new Error(`Failed to submit search: ${apiError.message || 'Unknown error'}`);
+    }
+
+    // Validate response
+    if (!res) {
+      throw new Error("Empty response from server");
+    }
+
     // Use search_id if available, otherwise fall back to job_id
     state.activeSearchId = res.search_id || res.job_id;
     state.activeJobId = res.job_id;
 
-    console.log("✅ Search queued:", res);
+    if (!state.activeSearchId) {
+      throw new Error("No search ID returned from server");
+    }
+
+    console.log("✅ Search queued successfully:", state.activeSearchId);
     Toast.success("Search queued successfully");
-    
+
     // Smooth reveal and scroll to status panel with animation
     setTimeout(() => {
       if (UI.statusPanel) {
         // Add reveal animation
         UI.statusPanel.style.opacity = '0';
         UI.statusPanel.style.transform = 'translateY(30px)';
-        
+
         requestAnimationFrame(() => {
           UI.statusPanel.style.transition = 'opacity 0.6s ease-out, transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)';
           UI.statusPanel.style.opacity = '1';
           UI.statusPanel.style.transform = 'translateY(0)';
         });
-        
+
         // Smooth scroll with offset
         const yOffset = -80;
         const element = UI.statusPanel;
         const y = element.getBoundingClientRect().top + window.pageYOffset + yOffset;
-        
+
         window.scrollTo({
           top: y,
           behavior: 'smooth'
@@ -765,7 +824,7 @@ async function handleSearchSubmit(e) {
 
     // Reset analytics for new search
     resetAnalytics();
-    
+
     // Initialize WebSocket client
     state.wsClient = initWebSocketClient({
       onConnect() {
@@ -783,7 +842,7 @@ async function handleSearchSubmit(e) {
       onProgress(event) {
         console.log("📊 Progress event:", event);
         const { phase, progress, message, status, results_count, scraped_count, total_sources, entities_count, sources, performance_metrics, result } = event;
-        
+
         // Update UI with all available data
         setSearchStatus(phase, message, progress || 0, {
           results_count,
@@ -792,7 +851,7 @@ async function handleSearchSubmit(e) {
           entities_count,
           status
         });
-        
+
         // Update real-time analytics
         const sourcesData = sources || result?.sources || event.sources || [];
         updateRealtimeAnalytics({
@@ -803,15 +862,24 @@ async function handleSearchSubmit(e) {
           sources: sourcesData,
           performance_metrics
         });
-        
+
         // Handle completion
         if (phase === "completed" || status === "completed") {
           // Small delay to ensure final progress is shown
           setTimeout(() => {
             loadSearchResult(state.activeSearchId);
+            // Clear search input after search completes
+            if (UI.searchInput) {
+              UI.searchInput.value = '';
+              try {
+                localStorage.removeItem('donna_search_draft');
+              } catch (e) {
+                // Ignore localStorage errors
+              }
+            }
           }, 500);
         }
-        
+
         // Handle failures
         if (phase === "failed" || status === "failed") {
           Toast.error(message || "Search failed");
@@ -827,9 +895,39 @@ async function handleSearchSubmit(e) {
 
   } catch (err) {
     console.error("❌ Search submission error:", err);
-    const errorMsg = err.message || "Search failed. Please check your connection and try again.";
+    console.error("Error details:", {
+      message: err.message,
+      stack: err.stack,
+      name: err.name
+    });
+    
+    // Provide user-friendly error messages
+    let errorMsg = "Search failed. Please check your connection and try again.";
+    if (err.message) {
+      if (err.message.includes("Failed to fetch") || err.message.includes("network")) {
+        errorMsg = "Network error. Please check your internet connection and ensure the server is running.";
+      } else if (err.message.includes("404")) {
+        errorMsg = "Server endpoint not found. Please check if the server is running correctly.";
+      } else if (err.message.includes("500")) {
+        errorMsg = "Server error occurred. Please try again later or check server logs.";
+      } else {
+        errorMsg = err.message;
+      }
+    }
+    
     Toast.error(errorMsg);
     clearSearchStatus();
+    
+    // Show error in status panel if available
+    if (UI.statusPanel) {
+      UI.statusPanel.classList.remove("hidden");
+      if (UI.statusSubtitle) {
+        UI.statusSubtitle.textContent = `Error: ${errorMsg}`;
+      }
+      if (UI.statusProgressFill) {
+        UI.statusProgressFill.style.width = "0%";
+      }
+    }
   } finally {
     // Reset submit button
     UI.searchSubmit.disabled = false;
@@ -843,17 +941,17 @@ async function handleSearchSubmit(e) {
 
 async function pollSearchStatus(searchId, interval = 2000, maxAttempts = 60) {
   let attempts = 0;
-  
+
   const poll = async () => {
     if (attempts >= maxAttempts) {
       Toast.error("Search timed out");
       clearSearchStatus();
       return;
     }
-    
+
     try {
       const status = await API.getSearchStatus(searchId);
-      
+
       if (status.status === "completed") {
         loadSearchResult(searchId);
         return;
@@ -862,7 +960,7 @@ async function pollSearchStatus(searchId, interval = 2000, maxAttempts = 60) {
         clearSearchStatus();
         return;
       }
-      
+
       // Update progress if available
       if (status.progress) {
         setSearchStatus(
@@ -871,11 +969,11 @@ async function pollSearchStatus(searchId, interval = 2000, maxAttempts = 60) {
           status.progress
         );
       }
-      
+
       // Continue polling
       attempts++;
       setTimeout(poll, interval);
-      
+
     } catch (err) {
       console.error("Polling error:", err);
       attempts++;
@@ -887,7 +985,7 @@ async function pollSearchStatus(searchId, interval = 2000, maxAttempts = 60) {
       }
     }
   };
-  
+
   poll();
 }
 
@@ -899,7 +997,7 @@ async function loadSearchResult(searchId) {
   try {
     console.log(`📥 Loading search result: ${searchId}`);
     const status = await API.getSearchStatus(searchId);
-    
+
     if (!status.result) {
       // Check if search is still running
       if (status.status === 'running' || status.status === 'queued') {
@@ -909,7 +1007,7 @@ async function loadSearchResult(searchId) {
       // If completed but no result, show a message but still try to render
       console.warn("Search completed but result structure not found, attempting to render anyway");
     }
-    
+
     // Always try to render, even if result structure is minimal
     if (status.result) {
       state.latestResult = status.result;
@@ -937,16 +1035,27 @@ async function loadSearchResult(searchId) {
       state.latestResult = minimalResult;
       renderReportView(minimalResult);
     }
-    
+
     switchView("search");
     clearSearchStatus();
     refreshRecent();
-    
+
+    // Clear search input after results load
+    if (UI.searchInput) {
+      UI.searchInput.value = '';
+      // Clear any saved draft
+      try {
+        localStorage.removeItem('donna_search_draft');
+      } catch (e) {
+        // Ignore localStorage errors
+      }
+    }
+
     Toast.success("Report generated successfully!");
-    
+
   } catch (err) {
     console.error("❌ Failed to load search result:", err);
-    
+
     // Enhanced error handling with user-friendly messages
     let errorMessage = "Failed to load report";
     if (err.message) {
@@ -960,10 +1069,10 @@ async function loadSearchResult(searchId) {
         errorMessage = err.message;
       }
     }
-    
+
     Toast.error(errorMessage);
     clearSearchStatus();
-    
+
     // Show error in UI
     const reportPrimary = document.getElementById('report-primary');
     const reportSecondary = document.getElementById('report-secondary');
@@ -1002,7 +1111,7 @@ if (UI.reportMetaLabel) {
 // ============================================================================
 
 // Make it globally accessible for onclick handlers in HTML
-window.loadReportById = function(id) {
+window.loadReportById = function (id) {
   switchView('search');
   loadSearchResult(id);
 };
@@ -1016,14 +1125,14 @@ async function refreshRecent() {
     const history = await API.getHistory();
     const items = history.items || [];
     state.suggestions = items;
-    
+
     if (!UI.recentList) return;
-    
+
     if (items.length === 0) {
       UI.recentList.innerHTML = `<li class="recent-item">No recent searches yet.</li>`;
       return;
     }
-    
+
     UI.recentList.innerHTML = items
       .slice(0, 5)
       .map((item) => {
@@ -1032,9 +1141,9 @@ async function refreshRecent() {
           status === "queued" || status === "running"
             ? "recent-status-processing"
             : status === "completed"
-            ? "recent-status-complete"
-            : "recent-status-active";
-        
+              ? "recent-status-complete"
+              : "recent-status-active";
+
         return `
           <li class="recent-item" data-search-id="${item.id}" style="cursor: pointer;">
             <span class="recent-status-dot ${dotClass}"></span>
@@ -1054,7 +1163,7 @@ async function refreshRecent() {
         }
       });
     });
-    
+
   } catch (err) {
     console.warn("⚠️ Failed to refresh recent searches:", err);
     // Silently fail - not critical for app functionality
@@ -1065,18 +1174,19 @@ async function refreshRecent() {
 // LOAD ALL REPORTS VIEW
 // ============================================================================
 
+// Make loadAllReports globally accessible for onclick handlers
 async function loadAllReports() {
   // Check for new reports list structure first
   const reportsList = document.getElementById('reports-list');
-  
+
   if (reportsList) {
     // New structure
     try {
       reportsList.innerHTML = '<div style="text-align: center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin" style="font-size: 24px; color: var(--orange-primary);"></i></div>';
-      
+
       const history = await API.getHistory();
       const reports = history.items || [];
-      
+
       if (reports.length === 0) {
         reportsList.innerHTML = `
           <div style="text-align: center; padding: 60px 20px; color: var(--text-secondary);">
@@ -1087,7 +1197,7 @@ async function loadAllReports() {
         `;
         return;
       }
-      
+
       // Load full report data for previews
       const reportsWithData = await Promise.all(
         reports.map(async (report) => {
@@ -1102,21 +1212,21 @@ async function loadAllReports() {
           }
         })
       );
-      
+
       reportsList.innerHTML = reportsWithData.map(report => {
         const date = new Date(report.created_at || report.timestamp);
-        const statusColor = report.status === 'completed' ? 'var(--success)' : 
-                           report.status === 'failed' ? 'var(--error)' : 
-                           report.status === 'running' ? 'var(--orange-primary)' : 'var(--warning)';
-        
+        const statusColor = report.status === 'completed' ? 'var(--success)' :
+          report.status === 'failed' ? 'var(--error)' :
+            report.status === 'running' ? 'var(--orange-primary)' : 'var(--warning)';
+
         const result = report.result || {};
         const stats = result.statistics || {};
         const entities = result.entities?.summary || {};
-        
+
         // Get preview summary
         const summary = result.report?.executive_summary || result.ai_report?.executive_summary || '';
         const preview = summary.length > 150 ? summary.substring(0, 150) + '...' : summary;
-        
+
         return `
           <div class="report-card-enhanced" style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 24px; cursor: pointer; transition: all 0.3s; position: relative; overflow: hidden;" 
                onclick="loadReportById('${report.id}')"
@@ -1194,7 +1304,7 @@ async function loadAllReports() {
           </div>
         `;
       }).join('');
-      
+
       // Update badge
       const badge = document.getElementById('reports-badge');
       if (badge) badge.textContent = reports.length;
@@ -1212,16 +1322,16 @@ async function loadAllReports() {
     }
     return;
   }
-  
+
   // Fallback to old structure
   try {
     const history = await API.getHistory();
     const items = history.items || [];
-    
+
     if (!UI.reportsPanel) return;
-    
+
     const reportsContainer = UI.reportsPanel.querySelector('.reports-grid') || UI.reportsPanel;
-    
+
     if (items.length === 0) {
       reportsContainer.innerHTML = `
         <div style="text-align: center; padding: 40px; color: var(--text-muted);">
@@ -1231,15 +1341,16 @@ async function loadAllReports() {
       `;
       return;
     }
-    
+
     const statusColors = {
       completed: 'var(--success)',
       running: 'var(--orange-primary)',
       queued: 'var(--warning)',
       failed: 'var(--error)'
     };
-    
+
     reportsContainer.innerHTML = items.map((item) => {
+      const timestamp = item.created_at || item.timestamp || item.completed_at;
       return `
         <div class="report-card glass" data-search-id="${item.id}" style="cursor: pointer; padding: 20px; border-radius: 12px;">
           <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px;">
@@ -1249,12 +1360,12 @@ async function loadAllReports() {
             </span>
           </div>
           <p style="color: var(--text-muted); font-size: 13px; margin: 0;">
-            ${item.timestamp ? new Date(item.timestamp).toLocaleString() : 'Date unknown'}
+            ${timestamp ? new Date(timestamp).toLocaleString() : 'Date unknown'}
           </p>
         </div>
       `;
     }).join('');
-    
+
     // Add click handlers
     reportsContainer.querySelectorAll('.report-card[data-search-id]').forEach((card) => {
       card.addEventListener('click', () => {
@@ -1262,7 +1373,7 @@ async function loadAllReports() {
         if (id) loadSearchResult(id);
       });
     });
-    
+
   } catch (err) {
     console.error('Failed to load reports:', err);
     Toast.error('Failed to load reports');
@@ -1300,14 +1411,14 @@ function wireSearchControls() {
         // Let default behavior happen (select all)
         return;
       }
-      
+
       // Delete - Clear search completely
       if (e.key === 'Delete' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         UI.searchInput.value = '';
         Toast.info('Search cleared', 1500);
       }
-      
+
       // Ctrl/Cmd + Backspace - Delete word
       if ((e.ctrlKey || e.metaKey) && e.key === 'Backspace') {
         e.preventDefault();
@@ -1315,41 +1426,41 @@ function wireSearchControls() {
         const text = UI.searchInput.value;
         const beforeCursor = text.substring(0, cursorPos);
         const afterCursor = text.substring(cursorPos);
-        
+
         // Find last word boundary
         const lastSpace = beforeCursor.trimEnd().lastIndexOf(' ');
         const newText = beforeCursor.substring(0, lastSpace + 1) + afterCursor;
-        
+
         UI.searchInput.value = newText;
         UI.searchInput.setSelectionRange(lastSpace + 1, lastSpace + 1);
       }
-      
+
       // Ctrl/Cmd + Z - Undo (browser default)
       // Ctrl/Cmd + Y - Redo (browser default)
-      
+
       // Ctrl/Cmd + X - Cut (browser default)
       // Ctrl/Cmd + C - Copy (browser default)
       // Ctrl/Cmd + V - Paste (browser default)
-      
+
       // Arrow keys with Ctrl/Cmd - Jump to start/end
       if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowLeft') {
         e.preventDefault();
         UI.searchInput.setSelectionRange(0, 0);
       }
-      
+
       if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowRight') {
         e.preventDefault();
         const len = UI.searchInput.value.length;
         UI.searchInput.setSelectionRange(len, len);
       }
-      
+
       // Enter - Submit search
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         UI.searchForm?.dispatchEvent(new Event('submit'));
       }
     });
-    
+
     // Real-time character counter (optional)
     UI.searchInput.addEventListener('input', (e) => {
       const length = e.target.value.length;
@@ -1357,7 +1468,7 @@ function wireSearchControls() {
         Toast.warning('Search query is very long', 2000);
       }
     });
-    
+
     // Show hint on focus
     UI.searchInput.addEventListener('focus', () => {
       if (!UI.searchInput.value) {
@@ -1417,12 +1528,12 @@ function wireToolbar() {
     btn.addEventListener("click", async () => {
       const format = btn.getAttribute("data-export-format");
       UI.exportMenu.classList.add("hidden");
-      
+
       if (!format || !state.latestResult) {
         Toast.error("No report available to export");
         return;
       }
-      
+
       try {
         await ExportManager.handleExport(format, state.latestResult);
       } catch (err) {
@@ -1451,12 +1562,12 @@ function wireToolbar() {
       btn.addEventListener("click", async () => {
         const mode = btn.getAttribute("data-provider-mode") || "cloud";
         state.providerMode = mode;
-        
+
         // Update UI
         UI.providerToggle
           .querySelectorAll("[data-provider-mode]")
           .forEach((b) => b.classList.toggle("active", b === btn));
-        
+
         // Save to backend and localStorage
         try {
           await API.selectProvider(mode);
@@ -1495,7 +1606,7 @@ async function loadCybersecurityNews() {
   const newsList = document.getElementById('news-list');
   const lastUpdate = document.getElementById('news-last-update');
   if (!newsList) return;
-  
+
   try {
     // For now, use mock data. In production, this would call an API
     const mockNews = [
@@ -1540,7 +1651,7 @@ async function loadCybersecurityNews() {
         category: "Botnet"
       }
     ];
-    
+
     newsList.innerHTML = mockNews.map((news, index) => {
       const date = new Date(news.date);
       const severityColors = {
@@ -1549,7 +1660,7 @@ async function loadCybersecurityNews() {
         medium: 'var(--warning)',
         low: 'var(--text-secondary)'
       };
-      
+
       return `
         <div class="news-item" style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 16px; padding: 24px; transition: all 0.3s;">
           <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px;">
@@ -1571,7 +1682,7 @@ async function loadCybersecurityNews() {
         </div>
       `;
     }).join('');
-    
+
     if (lastUpdate) {
       lastUpdate.textContent = `Last updated: ${new Date().toLocaleTimeString()}`;
     }
@@ -1587,7 +1698,7 @@ function formatRelativeTime(date) {
   const minutes = Math.floor(diff / 60000);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  
+
   if (minutes < 1) return 'Just now';
   if (minutes < 60) return `${minutes}m ago`;
   if (hours < 24) return `${hours}h ago`;
@@ -1599,10 +1710,10 @@ function startNewsAutoRefresh() {
   if (newsRefreshInterval) {
     clearInterval(newsRefreshInterval);
   }
-  
+
   // Load immediately
   loadCybersecurityNews();
-  
+
   // Refresh every 2 hours (7200000 ms)
   newsRefreshInterval = setInterval(() => {
     loadCybersecurityNews();
@@ -1620,10 +1731,10 @@ async function loadAnalytics() {
   try {
     // Load search history for analytics
     const history = await API.getHistory();
-    
+
     // Update stats
     updateAnalyticsStats(history.items || []);
-    
+
     // Create charts
     createActivityChart(history.items || []);
     createTypesChart(history.items || []);
@@ -1638,7 +1749,7 @@ function updateAnalyticsStats(searches) {
   const total = searches.length;
   const completed = searches.filter(s => s.status === 'completed').length;
   const successRate = total > 0 ? Math.round((completed / total) * 100) : 0;
-  
+
   // Calculate average time from completed searches
   let totalTime = 0;
   let timeCount = 0;
@@ -1654,7 +1765,7 @@ function updateAnalyticsStats(searches) {
     }
   });
   const avgTime = timeCount > 0 ? Math.round(totalTime / timeCount) : 0;
-  
+
   // Count unique data sources from results
   const sourceSet = new Set();
   searches.forEach(s => {
@@ -1673,7 +1784,7 @@ function updateAnalyticsStats(searches) {
       });
     }
   });
-  
+
   document.getElementById('stat-total-searches').textContent = total;
   document.getElementById('stat-success-rate').textContent = `${successRate}%`;
   document.getElementById('stat-avg-time').textContent = `${avgTime}s`;
@@ -1683,17 +1794,17 @@ function updateAnalyticsStats(searches) {
 function createActivityChart(searches) {
   const canvas = document.getElementById('activity-chart');
   if (!canvas) return;
-  
+
   // Set proper canvas dimensions
   const rect = canvas.getBoundingClientRect();
   canvas.width = rect.width * window.devicePixelRatio;
   canvas.height = 300 * window.devicePixelRatio;
   canvas.style.width = rect.width + 'px';
   canvas.style.height = '300px';
-  
+
   const ctx = canvas.getContext('2d');
   ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-  
+
   // Calculate actual activity for last 7 days
   const last7Days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date();
@@ -1701,7 +1812,7 @@ function createActivityChart(searches) {
     date.setHours(0, 0, 0, 0);
     return date;
   });
-  
+
   const counts = last7Days.map(date => {
     return searches.filter(s => {
       if (!s.created_at) return false;
@@ -1710,29 +1821,29 @@ function createActivityChart(searches) {
       return searchDate.getTime() === date.getTime();
     }).length;
   });
-  
+
   const dayLabels = last7Days.map(d => d.toLocaleDateString('en-US', { weekday: 'short' }));
-  
+
   // Simple bar chart
   const max = Math.max(...counts, 1);
   const barWidth = canvas.width / last7Days.length;
   const barSpacing = barWidth * 0.2;
-  
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  
+
   counts.forEach((count, i) => {
     const height = (count / max) * (canvas.height - 40);
     const x = i * barWidth + barSpacing;
     const y = canvas.height - height - 20;
-    
+
     // Gradient
     const gradient = ctx.createLinearGradient(0, y, 0, canvas.height);
     gradient.addColorStop(0, 'rgba(255, 107, 53, 0.8)');
     gradient.addColorStop(1, 'rgba(255, 107, 53, 0.2)');
-    
+
     ctx.fillStyle = gradient;
     ctx.fillRect(x, y, barWidth - barSpacing * 2, height);
-    
+
     // Label
     ctx.fillStyle = 'var(--text-secondary)';
     ctx.font = '12px Inter';
@@ -1745,17 +1856,17 @@ function createActivityChart(searches) {
 function createTypesChart(searches) {
   const canvas = document.getElementById('types-chart');
   if (!canvas) return;
-  
+
   // Set proper canvas dimensions
   const rect = canvas.getBoundingClientRect();
   canvas.width = rect.width * window.devicePixelRatio;
   canvas.height = 300 * window.devicePixelRatio;
   canvas.style.width = rect.width + 'px';
   canvas.style.height = '300px';
-  
+
   const ctx = canvas.getContext('2d');
   ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-  
+
   // Calculate actual search types from searches
   const types = { 'both': 0, 'dark': 0, 'surface': 0 };
   searches.forEach(s => {
@@ -1766,13 +1877,13 @@ function createTypesChart(searches) {
       types['both']++;
     }
   });
-  
+
   const colors = ['#ff6b35', '#ff8c42', '#ffaa00'];
   const typeLabels = { 'both': 'Both', 'dark': 'Dark Web', 'surface': 'Surface Web' };
-  
+
   let currentAngle = -Math.PI / 2;
   const total = Object.values(types).reduce((a, b) => a + b, 0);
-  
+
   if (total === 0) {
     // Show empty state
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1782,25 +1893,25 @@ function createTypesChart(searches) {
     ctx.fillText('No data available', canvas.width / 2, canvas.height / 2);
     return;
   }
-  
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  
+
   let colorIndex = 0;
   Object.entries(types).forEach(([type, value]) => {
     if (value === 0) return;
-    
+
     const sliceAngle = (value / total) * 2 * Math.PI;
     const centerX = canvas.width / 2;
     const centerY = canvas.height / 2;
     const radius = Math.min(centerX, centerY) - 20;
-    
+
     ctx.beginPath();
     ctx.moveTo(centerX, centerY);
     ctx.arc(centerX, centerY, radius, currentAngle, currentAngle + sliceAngle);
     ctx.closePath();
     ctx.fillStyle = colors[colorIndex % colors.length];
     ctx.fill();
-    
+
     // Label
     const labelAngle = currentAngle + sliceAngle / 2;
     const labelX = centerX + Math.cos(labelAngle) * (radius * 0.7);
@@ -1809,7 +1920,7 @@ function createTypesChart(searches) {
     ctx.font = 'bold 12px Inter';
     ctx.textAlign = 'center';
     ctx.fillText(typeLabels[type] || type, labelX, labelY);
-    
+
     currentAngle += sliceAngle;
     colorIndex++;
   });
@@ -1818,61 +1929,61 @@ function createTypesChart(searches) {
 function createPerformanceChart(searches) {
   const canvas = document.getElementById('performance-chart');
   if (!canvas) return;
-  
+
   // Set proper canvas dimensions
   const rect = canvas.getBoundingClientRect();
   canvas.width = rect.width * window.devicePixelRatio;
   canvas.height = 250 * window.devicePixelRatio;
   canvas.style.width = rect.width + 'px';
   canvas.style.height = '250px';
-  
+
   const ctx = canvas.getContext('2d');
   ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
   const data = Array.from({ length: 12 }, () => Math.random() * 30 + 10);
-  
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  
+
   const max = Math.max(...data);
   const pointSpacing = canvas.width / (data.length - 1);
-  
+
   ctx.strokeStyle = '#ff6b35';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  
+
   data.forEach((value, i) => {
     const x = i * pointSpacing;
     const y = canvas.height - (value / max) * (canvas.height - 40) - 20;
-    
+
     if (i === 0) {
       ctx.moveTo(x, y);
     } else {
       ctx.lineTo(x, y);
     }
-    
+
     // Point
     ctx.fillStyle = '#ff6b35';
     ctx.beginPath();
     ctx.arc(x, y, 4, 0, Math.PI * 2);
     ctx.fill();
   });
-  
+
   ctx.stroke();
 }
 
 function createThreatsChart(searches) {
   const canvas = document.getElementById('threats-chart');
   if (!canvas) return;
-  
+
   // Set proper canvas dimensions
   const rect = canvas.getBoundingClientRect();
   canvas.width = rect.width * window.devicePixelRatio;
   canvas.height = 250 * window.devicePixelRatio;
   canvas.style.width = rect.width + 'px';
   canvas.style.height = '250px';
-  
+
   const ctx = canvas.getContext('2d');
   ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-  
+
   // Calculate entity types from search results
   const entityCounts = {
     'Emails': 0,
@@ -1880,7 +1991,7 @@ function createThreatsChart(searches) {
     'IPs': 0,
     'Hashes': 0
   };
-  
+
   searches.forEach(s => {
     if (s.result && s.result.entities) {
       const entities = s.result.entities;
@@ -1889,19 +2000,19 @@ function createThreatsChart(searches) {
       } else if (entities.summary && entities.summary.emails) {
         entityCounts['Emails'] += entities.summary.emails;
       }
-      
+
       if (entities.domains && Array.isArray(entities.domains)) {
         entityCounts['Domains'] += entities.domains.length;
       } else if (entities.summary && entities.summary.domains) {
         entityCounts['Domains'] += entities.summary.domains;
       }
-      
+
       if (entities.ips && Array.isArray(entities.ips)) {
         entityCounts['IPs'] += entities.ips.length;
       } else if (entities.summary && entities.summary.ips) {
         entityCounts['IPs'] += entities.summary.ips;
       }
-      
+
       if (entities.hashes && Array.isArray(entities.hashes)) {
         entityCounts['Hashes'] += entities.hashes.length;
       } else if (entities.summary && entities.summary.hashes) {
@@ -1909,13 +2020,13 @@ function createThreatsChart(searches) {
       }
     }
   });
-  
+
   // Filter out zero values and sort by count
   const threats = Object.entries(entityCounts)
     .filter(([_, count]) => count > 0)
     .sort(([_, a], [__, b]) => b - a)
     .slice(0, 5); // Top 5
-  
+
   if (threats.length === 0) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = 'var(--text-muted)';
@@ -1924,29 +2035,29 @@ function createThreatsChart(searches) {
     ctx.fillText('No entity data available', canvas.width / 2, canvas.height / 2);
     return;
   }
-  
+
   const colors = ['#ef4444', '#f59e0b', '#ff6b35', '#8b5cf6', '#64748b'];
   const total = threats.reduce((sum, [_, count]) => sum + count, 0);
-  
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  
+
   const max = Math.max(...threats.map(([_, count]) => count));
   const barHeight = (canvas.height - 60) / threats.length;
   const barSpacing = 10;
-  
+
   threats.forEach(([threat, value], i) => {
     const percentage = total > 0 ? Math.round((value / total) * 100) : 0;
     const barWidth = (value / max) * (canvas.width - 100);
     const y = i * (barHeight + barSpacing) + 20;
-    
+
     ctx.fillStyle = colors[i % colors.length];
     ctx.fillRect(20, y, barWidth, barHeight - barSpacing);
-    
+
     ctx.fillStyle = 'var(--text-primary)';
     ctx.font = '12px Inter';
     ctx.textAlign = 'left';
     ctx.fillText(threat, 25, y + barHeight / 2 + 4);
-    
+
     ctx.textAlign = 'right';
     ctx.fillText(`${value} (${percentage}%)`, canvas.width - 20, y + barHeight / 2 + 4);
   });
@@ -1960,19 +2071,42 @@ function createThreatsChart(searches) {
 
 async function init() {
   console.log("🚀 Initializing DONNA AI...");
-  
-  // Initialize visual effects
-  initParticles();
-  
-  // Initialize theme
-  ThemeManager.init(document.body);
-  
-  // Initialize real-time analytics
-  initRealtimeAnalytics();
-  
-  // Initialize keyboard shortcuts
-  initKeyboardShortcuts();
-  
+
+  try {
+    // Check if server is reachable
+    try {
+      const healthCheck = await fetch(`${API.baseURL}/diag/health`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        signal: AbortSignal.timeout(5000)
+      }).catch(() => null);
+      
+      if (healthCheck && healthCheck.ok) {
+        const health = await healthCheck.json();
+        console.log("✅ Server health check:", health);
+      } else {
+        console.warn("⚠️ Server health check failed - continuing anyway");
+      }
+    } catch (healthError) {
+      console.warn("⚠️ Could not perform health check:", healthError);
+    }
+
+    // Initialize visual effects
+    initParticles();
+
+    // Initialize theme
+    ThemeManager.init(document.body);
+
+    // Initialize real-time analytics
+    initRealtimeAnalytics();
+
+    // Initialize keyboard shortcuts
+    initKeyboardShortcuts();
+  } catch (initError) {
+    console.error("❌ Initialization error:", initError);
+    Toast.error("Some features may not work correctly. Please refresh the page.");
+  }
+
   // Add comprehensive keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     // Ctrl/Cmd + K - Quick search (focus search bar)
@@ -1983,13 +2117,13 @@ async function init() {
       UI.searchInput?.select(); // Select all text for easy replacement
       Toast.info('Quick search activated (⌘K)', 2000);
     }
-    
+
     // Ctrl/Cmd + / - Show keyboard shortcuts help
     if ((e.ctrlKey || e.metaKey) && e.key === '/') {
       e.preventDefault();
       showKeyboardShortcutsModal();
     }
-    
+
     // Escape - Clear search or close modals
     if (e.key === 'Escape') {
       if (state.activeView === 'search') {
@@ -2000,7 +2134,7 @@ async function init() {
       // Close export menu if open
       UI.exportMenu?.classList.add('hidden');
     }
-    
+
     // Ctrl/Cmd + Enter - Submit search from anywhere
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       if (state.activeView === 'home' && UI.searchInput?.value.trim()) {
@@ -2008,13 +2142,13 @@ async function init() {
         UI.searchForm?.dispatchEvent(new Event('submit'));
       }
     }
-    
+
     // Ctrl/Cmd + B - Toggle sidebar (future feature)
     if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
       e.preventDefault();
       Toast.info('Sidebar toggle coming soon');
     }
-    
+
     // Ctrl/Cmd + E - Export current report
     if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
       if (state.activeView === 'search' && state.latestResult) {
@@ -2023,7 +2157,7 @@ async function init() {
         Toast.info('Export menu opened (⌘E)');
       }
     }
-    
+
     // Ctrl/Cmd + S - Save/bookmark report
     if ((e.ctrlKey || e.metaKey) && e.key === 's') {
       if (state.activeView === 'search') {
@@ -2031,7 +2165,7 @@ async function init() {
         UI.reportSave?.click();
       }
     }
-    
+
     // Ctrl/Cmd + R - Rerun search
     if ((e.ctrlKey || e.metaKey) && e.key === 'r') {
       if (state.activeView === 'search' && state.latestResult) {
@@ -2039,7 +2173,7 @@ async function init() {
         UI.reportRerun?.click();
       }
     }
-    
+
     // Alt + 1-5 - Quick navigation
     if (e.altKey && !e.ctrlKey && !e.metaKey) {
       const num = parseInt(e.key);
@@ -2053,7 +2187,7 @@ async function init() {
       }
     }
   });
-  
+
   // Wire up event listeners
   wireNav();
   wireSearchControls();
@@ -2064,21 +2198,21 @@ async function init() {
     switchView("reports");
     loadAllReports();
   });
-  
+
   // Set current year in footer
   if (UI.toolbarYear) {
     UI.toolbarYear.textContent = new Date().getFullYear().toString();
   }
-  
+
   // Set initial connection status
   setConnectionStatus("Initializing...", "var(--warning)");
-  
+
   // Load recent searches
   refreshRecent();
-  
+
   // Initialize news auto-refresh
   startNewsAutoRefresh();
-  
+
   // Load analytics when analytics panel is viewed
   const analyticsNav = document.querySelector('[data-view="analytics"]');
   if (analyticsNav) {
@@ -2091,7 +2225,7 @@ async function init() {
       }, 100);
     });
   }
-  
+
   // Load reports when reports panel is viewed
   const reportsNav = document.querySelector('[data-view="reports"]');
   if (reportsNav) {
@@ -2099,7 +2233,7 @@ async function init() {
       setTimeout(() => loadAllReports(), 100);
     });
   }
-  
+
   // Refresh news button
   const refreshNewsBtn = document.getElementById('refresh-news-btn');
   if (refreshNewsBtn) {
@@ -2108,7 +2242,7 @@ async function init() {
       Toast.success('News refreshed');
     });
   }
-  
+
   // Refresh reports button
   const refreshReportsBtn = document.getElementById('refresh-reports-btn');
   if (refreshReportsBtn) {
@@ -2117,20 +2251,20 @@ async function init() {
       Toast.success('Reports refreshed');
     });
   }
-  
+
   // Initialize provider mode from localStorage or backend
   const storedMode = localStorage.getItem("donna_provider_mode");
   if (storedMode === "cloud" || storedMode === "local") {
     state.providerMode = storedMode;
   }
-  
+
   // Fetch provider mode from backend
   try {
     const data = await API.getProviders();
     if (data.active_mode === "cloud" || data.active_mode === "local") {
       state.providerMode = data.active_mode;
     }
-    
+
     // Update provider toggle UI
     if (UI.providerToggle) {
       UI.providerToggle.querySelectorAll("[data-provider-mode]").forEach((btn) => {
@@ -2141,21 +2275,29 @@ async function init() {
   } catch (err) {
     console.warn("⚠️ Could not fetch provider mode from backend:", err);
   }
-  
-// Check if Socket.IO is available
-setTimeout(() => {
-  if (window.io) {
-    console.log("✅ Socket.IO library loaded");
-    console.log("🔌 Socket.IO version:", window.io.version || 'unknown');
-    setConnectionStatus("Ready", "var(--success)");
-  } else {
-    console.error("❌ Socket.IO library not loaded - real-time updates disabled");
-    setConnectionStatus("Limited Mode", "var(--warning)");
-    Toast.warning("Real-time updates unavailable", 4000);
+
+  // Check if Socket.IO is available
+  setTimeout(() => {
+    if (window.io) {
+      console.log("✅ Socket.IO library loaded");
+      console.log("🔌 Socket.IO version:", window.io.version || 'unknown');
+      setConnectionStatus("Ready", "var(--success)");
+    } else {
+      console.error("❌ Socket.IO library not loaded - real-time updates disabled");
+      setConnectionStatus("Limited Mode", "var(--warning)");
+      Toast.warning("Real-time updates unavailable", 4000);
+    }
+  }, 1000);
+
+  // Initialize UI enhancements
+  if (window.uiEnhancer) {
+    console.log("✅ UI enhancements initialized");
   }
-}, 1000);
-  
+
   console.log("✅ DONNA AI initialized successfully");
+  
+  // Expose loadAllReports globally for onclick handlers
+  window.loadAllReports = loadAllReports;
 }
 
 // ============================================================================

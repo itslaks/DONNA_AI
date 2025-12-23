@@ -2,10 +2,23 @@
 flask==3.0.0
 flask-cors==4.0.0
 flask-socketio==5.3.5
+flask-login==0.6.3
+flask-migrate==4.0.5
+
+# Database
+sqlalchemy>=2.0.36  # Updated for Python 3.13 compatibility
+# PostgreSQL driver (optional - only needed for PostgreSQL)
+# psycopg2-binary==2.9.9  # Uncomment if using PostgreSQL on Windows
+# For Windows without PostgreSQL dev tools, use SQLite (default)
+# For Linux/Mac: pip install psycopg2-binary
+# Use sqlite3 (built-in) for SQLite, or install pysqlite3 for better performance
 
 # Task Queue
 redis==5.0.1
 rq==1.15.1
+
+# Scheduling
+apscheduler==3.10.4
 
 # Web Scraping
 requests==2.31.0
@@ -29,7 +42,7 @@ urllib3==2.1.0
 # Utilities
 python-dateutil==2.8.2
 
-# Machine Learning (optional, for ML relevance scoring)
+# Machine Learning (optional, for ML relevance scoring and duplicate detection)
 scikit-learn>=1.3.0
 numpy>=1.24.0
 
@@ -39,3 +52,7 @@ pyyaml>=6.0  # YAML export
 
 # Threat Intelligence (optional, requires API keys)
 # Note: Most threat intel APIs are accessed via requests, no additional packages needed
+
+# Security
+werkzeug==3.0.1  # For password hashing
+bcrypt==4.1.2  # Optional: stronger password hashing

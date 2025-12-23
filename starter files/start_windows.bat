@@ -33,7 +33,7 @@ echo.
 REM ========================================================================
 REM STEP 1: Activate Virtual Environment
 REM ========================================================================
-echo [1/4] Activating virtual environment...
+echo [1/5] Activating virtual environment...
 if exist "%VENV_DIR%\Scripts\activate.bat" (
     call "%VENV_DIR%\Scripts\activate.bat"
     echo [OK] Virtual environment activated
@@ -45,7 +45,7 @@ echo.
 REM ========================================================================
 REM STEP 2: Start Redis Server
 REM ========================================================================
-echo [2/4] Starting Redis server...
+echo [2/5] Starting Redis server...
 netstat -an | findstr ":%REDIS_PORT%" | findstr "LISTENING" >nul 2>&1
 if not errorlevel 1 (
     echo [OK] Redis is already running on port %REDIS_PORT%
@@ -82,7 +82,7 @@ echo.
 REM ========================================================================
 REM STEP 3: Start Tor Service
 REM ========================================================================
-echo [3/4] Starting Tor service...
+echo [3/5] Starting Tor service...
 netstat -an | findstr ":%TOR_SOCKS_PORT%" | findstr "LISTENING" >nul 2>&1
 if not errorlevel 1 (
     echo [OK] Tor is already running on port %TOR_SOCKS_PORT%
@@ -141,9 +141,21 @@ if not errorlevel 1 (
 echo.
 
 REM ========================================================================
-REM STEP 4: Start RQ Worker
+REM STEP 4: Initialize Database
 REM ========================================================================
-echo [4/4] Starting RQ Worker...
+echo [4/5] Initializing database...
+python "%PROJECT_DIR%\python_files\init_db.py" 2>nul
+if errorlevel 1 (
+    echo [WARN] Database initialization had issues - check if database exists
+) else (
+    echo [OK] Database initialized successfully
+)
+echo.
+
+REM ========================================================================
+REM STEP 5: Start RQ Worker
+REM ========================================================================
+echo [5/5] Starting RQ Worker...
 SET WORKER_PY=%PROJECT_DIR%\python_files\worker.py
 if exist "%WORKER_PY%" (
     SET WORKER_BAT=%TEMP%\donna_worker_%RANDOM%.bat

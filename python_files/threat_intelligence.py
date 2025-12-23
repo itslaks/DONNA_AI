@@ -26,7 +26,7 @@ class ThreatIntelligence:
     def __init__(self):
         self.virustotal_key = Config.VIRUSTOTAL_API_KEY
         self.abuseipdb_key = Config.ABUSEIPDB_API_KEY
-        self.otx_key = Config.OTX_API_KEY
+        self.otx_key = Config.OTX_API_key  # Note: lowercase 'key' to match .env
     
     def analyze_entity(self, entity: str, entity_type: str) -> Dict[str, Any]:
         """

@@ -162,7 +162,8 @@ class MLRelevanceScorer:
                     similarity = cosine_similarity(vectors[0:1], vectors[1:2])[0][0]
                     ml_boost = max(0.0, similarity) * 0.2  # Up to 20% boost
                     return min(1.0, base_score + ml_boost)
-                except:
+                except Exception as ml_error:
+                    logger.debug(f"ML similarity calculation failed, using base score: {ml_error}")
                     return base_score
         except Exception as e:
             print(f"[ML_RELEVANCE] Error calculating relevance: {e}")

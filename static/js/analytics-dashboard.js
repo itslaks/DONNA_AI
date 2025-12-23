@@ -379,61 +379,68 @@ function createActivityChart(data) {
   
   try {
     activityChart = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: data.labels,
-      datasets: [{
-        label: 'Searches',
-        data: data.data,
-        backgroundColor: 'rgba(255, 107, 53, 0.8)',
-        borderColor: 'rgba(255, 107, 53, 1)',
-        borderWidth: 2,
-        borderRadius: 8,
-        borderSkipped: false
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: {
-        duration: 750,
-        easing: 'easeOutQuart'
+      type: 'bar',
+      data: {
+        labels: data.labels,
+        datasets: [{
+          label: 'Searches per day',
+          data: data.data,
+          backgroundColor: 'rgba(255, 107, 53, 0.8)',
+          borderColor: 'rgba(255, 107, 53, 1)',
+          borderWidth: 2,
+          borderRadius: 8,
+          borderSkipped: false
+        }]
       },
-      plugins: {
-        legend: {
-          display: false
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: {
+          duration: 500,
+          easing: 'easeOutQuad'
         },
-        tooltip: {
-          backgroundColor: 'rgba(17, 24, 39, 0.9)',
-          titleColor: '#e2e8f0',
-          bodyColor: '#e2e8f0',
-          borderColor: 'rgba(255, 107, 53, 0.5)',
-          borderWidth: 1,
-          padding: 12
-        }
-      },
-      scales: {
-        y: {
-          beginAtZero: true,
-          ticks: {
-            color: '#94a3b8',
-            stepSize: 1
+        plugins: {
+          title: {
+            display: true,
+            text: 'Search activity (last 7 days)',
+            color: '#e2e8f0',
+            font: { size: 14, weight: '600' },
+            padding: { top: 4, bottom: 8 }
           },
-          grid: {
-            color: 'rgba(255, 107, 53, 0.1)'
+          legend: {
+            display: false
+          },
+          tooltip: {
+            backgroundColor: 'rgba(17, 24, 39, 0.95)',
+            titleColor: '#e2e8f0',
+            bodyColor: '#e2e8f0',
+            borderColor: 'rgba(255, 107, 53, 0.5)',
+            borderWidth: 1,
+            padding: 10
           }
         },
-        x: {
-          ticks: {
-            color: '#94a3b8'
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: '#94a3b8',
+              stepSize: 1
+            },
+            grid: {
+              color: 'rgba(148, 163, 184, 0.15)'
+            }
           },
-          grid: {
-            display: false
+          x: {
+            ticks: {
+              color: '#94a3b8'
+            },
+            grid: {
+              display: false
+            }
           }
         }
       }
-    }
-  });
+    });
   } catch (err) {
     console.error('❌ Error creating activity chart:', err);
   }
@@ -466,45 +473,52 @@ function createTypesChart(data) {
   
   try {
     typesChart = new Chart(ctx, {
-    type: 'doughnut',
-    data: {
-      labels: data.labels,
-      datasets: [{
-        data: data.data,
-        backgroundColor: data.colors,
-        borderColor: 'rgba(10, 14, 23, 1)',
-        borderWidth: 2
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: {
-        duration: 750,
-        easing: 'easeOutQuart'
+      type: 'doughnut',
+      data: {
+        labels: data.labels,
+        datasets: [{
+          data: data.data,
+          backgroundColor: data.colors,
+          borderColor: 'rgba(10, 14, 23, 1)',
+          borderWidth: 2
+        }]
       },
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: {
-            color: '#94a3b8',
-            padding: 15,
-            font: {
-              size: 12
-            }
-          }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: {
+          duration: 500,
+          easing: 'easeOutQuad'
         },
-        tooltip: {
-          backgroundColor: 'rgba(17, 24, 39, 0.9)',
-          titleColor: '#e2e8f0',
-          bodyColor: '#e2e8f0',
-          borderColor: 'rgba(255, 107, 53, 0.5)',
-          borderWidth: 1,
-          padding: 12
+        plugins: {
+          title: {
+            display: true,
+            text: 'Search scope distribution',
+            color: '#e2e8f0',
+            font: { size: 14, weight: '600' },
+            padding: { top: 4, bottom: 8 }
+          },
+          legend: {
+            position: 'bottom',
+            labels: {
+              color: '#94a3b8',
+              padding: 10,
+              font: {
+                size: 12
+              }
+            }
+          },
+          tooltip: {
+            backgroundColor: 'rgba(17, 24, 39, 0.95)',
+            titleColor: '#e2e8f0',
+            bodyColor: '#e2e8f0',
+            borderColor: 'rgba(255, 107, 53, 0.5)',
+            borderWidth: 1,
+            padding: 10
+          }
         }
       }
-    }
-  });
+    });
   } catch (err) {
     console.error('❌ Error creating types chart:', err);
   }
@@ -537,73 +551,80 @@ function createPerformanceChart(data) {
   
   try {
     performanceChart = new Chart(ctx, {
-    type: 'line',
-    data: {
-      datasets: [{
-        label: 'Response Time (seconds)',
-        data: data,
-        borderColor: 'rgba(255, 107, 53, 1)',
-        backgroundColor: 'rgba(255, 107, 53, 0.1)',
-        borderWidth: 2,
-        fill: true,
-        tension: 0.4,
-        pointRadius: 4,
-        pointHoverRadius: 6,
-        pointBackgroundColor: 'rgba(255, 107, 53, 1)'
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: {
-        duration: 750,
-        easing: 'easeOutQuart'
+      type: 'line',
+      data: {
+        datasets: [{
+          label: 'Response time (seconds)',
+          data: data,
+          borderColor: 'rgba(255, 107, 53, 1)',
+          backgroundColor: 'rgba(255, 107, 53, 0.1)',
+          borderWidth: 2,
+          fill: true,
+          tension: 0.35,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          pointBackgroundColor: 'rgba(255, 107, 53, 1)'
+        }]
       },
-      plugins: {
-        legend: {
-          display: false
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: {
+          duration: 500,
+          easing: 'easeOutQuad'
         },
-        tooltip: {
-          backgroundColor: 'rgba(17, 24, 39, 0.9)',
-          titleColor: '#e2e8f0',
-          bodyColor: '#e2e8f0',
-          borderColor: 'rgba(255, 107, 53, 0.5)',
-          borderWidth: 1,
-          padding: 12,
-          callbacks: {
-            title: (items) => {
-              return new Date(items[0].parsed.x).toLocaleDateString();
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-          ticks: {
-            color: '#94a3b8',
-            callback: function(value, index) {
-              if (data[index]) {
-                return new Date(data[index].x).toLocaleDateString();
+        plugins: {
+          title: {
+            display: true,
+            text: 'Response time over time',
+            color: '#e2e8f0',
+            font: { size: 14, weight: '600' },
+            padding: { top: 4, bottom: 8 }
+          },
+          legend: {
+            display: false
+          },
+          tooltip: {
+            backgroundColor: 'rgba(17, 24, 39, 0.95)',
+            titleColor: '#e2e8f0',
+            bodyColor: '#e2e8f0',
+            borderColor: 'rgba(255, 107, 53, 0.5)',
+            borderWidth: 1,
+            padding: 10,
+            callbacks: {
+              title: (items) => {
+                return new Date(items[0].parsed.x).toLocaleString();
               }
-              return '';
             }
-          },
-          grid: {
-            color: 'rgba(255, 107, 53, 0.1)'
           }
         },
-        y: {
-          beginAtZero: true,
-          ticks: {
-            color: '#94a3b8'
+        scales: {
+          x: {
+            ticks: {
+              color: '#94a3b8',
+              callback: function (value, index) {
+                if (data[index]) {
+                  return new Date(data[index].x).toLocaleDateString();
+                }
+                return '';
+              }
+            },
+            grid: {
+              color: 'rgba(148, 163, 184, 0.15)'
+            }
           },
-          grid: {
-            color: 'rgba(255, 107, 53, 0.1)'
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: '#94a3b8'
+            },
+            grid: {
+              color: 'rgba(148, 163, 184, 0.15)'
+            }
           }
         }
       }
-    }
-  });
+    });
   } catch (err) {
     console.error('❌ Error creating performance chart:', err);
   }
@@ -636,69 +657,76 @@ function createThreatsChart(data) {
   
   try {
     const colors = [
-    'rgba(255, 107, 53, 0.8)',
-    'rgba(239, 68, 68, 0.8)',
-    'rgba(59, 130, 246, 0.8)',
-    'rgba(16, 185, 129, 0.8)',
-    'rgba(139, 92, 246, 0.8)',
-    'rgba(245, 158, 11, 0.8)'
-  ];
+      'rgba(255, 107, 53, 0.8)',
+      'rgba(239, 68, 68, 0.8)',
+      'rgba(59, 130, 246, 0.8)',
+      'rgba(16, 185, 129, 0.8)',
+      'rgba(139, 92, 246, 0.8)',
+      'rgba(245, 158, 11, 0.8)'
+    ];
   
-  threatsChart = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: data.labels,
-      datasets: [{
-        label: 'Entities Found',
-        data: data.data,
-        backgroundColor: colors.slice(0, data.labels.length),
-        borderColor: colors.slice(0, data.labels.length).map(c => c.replace('0.8', '1')),
-        borderWidth: 2,
-        borderRadius: 8
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      animation: {
-        duration: 750,
-        easing: 'easeOutQuart'
+    threatsChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: data.labels,
+        datasets: [{
+          label: 'Entities found',
+          data: data.data,
+          backgroundColor: colors.slice(0, data.labels.length),
+          borderColor: colors.slice(0, data.labels.length).map(c => c.replace('0.8', '1')),
+          borderWidth: 2,
+          borderRadius: 8
+        }]
       },
-      plugins: {
-        legend: {
-          display: false
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: {
+          duration: 500,
+          easing: 'easeOutQuad'
         },
-        tooltip: {
-          backgroundColor: 'rgba(17, 24, 39, 0.9)',
-          titleColor: '#e2e8f0',
-          bodyColor: '#e2e8f0',
-          borderColor: 'rgba(255, 107, 53, 0.5)',
-          borderWidth: 1,
-          padding: 12
-        }
-      },
-      scales: {
-        y: {
-          beginAtZero: true,
-          ticks: {
-            color: '#94a3b8',
-            stepSize: 1
+        plugins: {
+          title: {
+            display: true,
+            text: 'Entities detected across reports',
+            color: '#e2e8f0',
+            font: { size: 14, weight: '600' },
+            padding: { top: 4, bottom: 8 }
           },
-          grid: {
-            color: 'rgba(255, 107, 53, 0.1)'
+          legend: {
+            display: false
+          },
+          tooltip: {
+            backgroundColor: 'rgba(17, 24, 39, 0.95)',
+            titleColor: '#e2e8f0',
+            bodyColor: '#e2e8f0',
+            borderColor: 'rgba(255, 107, 53, 0.5)',
+            borderWidth: 1,
+            padding: 10
           }
         },
-        x: {
-          ticks: {
-            color: '#94a3b8'
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: '#94a3b8',
+              stepSize: 1
+            },
+            grid: {
+              color: 'rgba(148, 163, 184, 0.15)'
+            }
           },
-          grid: {
-            display: false
+          x: {
+            ticks: {
+              color: '#94a3b8'
+            },
+            grid: {
+              display: false
+            }
           }
         }
       }
-    }
-  });
+    });
   } catch (err) {
     console.error('❌ Error creating threats chart:', err);
   }
