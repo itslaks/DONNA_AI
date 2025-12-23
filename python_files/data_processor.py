@@ -11,8 +11,11 @@ Responsibilities:
 
 import json
 import re
+import logging
 from collections import Counter
 from typing import Any, Dict, Iterable, List, Tuple
+
+logger = logging.getLogger(__name__)
 
 
 # Enhanced entity extraction patterns
@@ -60,8 +63,8 @@ def extract_entities(scraped_content: Dict[str, str]) -> Dict[str, Any]:
         cached = get_cached_entities(content_hash)
         if cached:
             return cached
-    except:
-        pass
+    except Exception as cache_error:
+        logger.debug(f"Entity cache check failed (non-critical): {cache_error}")
     
     emails: List[str] = []
     ips: List[str] = []
@@ -127,8 +130,8 @@ def extract_entities(scraped_content: Dict[str, str]) -> Dict[str, Any]:
     try:
         from python_files.cache_manager import cache_entities
         cache_entities(content_hash, entities)
-    except:
-        pass
+    except Exception as cache_error:
+        logger.debug(f"Entity cache write failed (non-critical): {cache_error}")
     
     return entities
 
@@ -137,34 +140,37 @@ def calculate_relevance_score(result: Dict[str, Any], query: str) -> float:
     """
     Calculate relevance score for a search result based on query terms.
     Returns a score between 0.0 and 1.0, where 1.0 is most relevant.
-    Improved algorithm for better matching, especially for single-word queries.
+
+    This function has been tuned so that **dark web (.onion) results** get
+    better quality-based scoring rather than being drowned by low–signal hits.
     """
     if not query:
         return 0.5  # Default score if no query
-    
+
     query_lower = query.lower().strip()
     # For single-word queries, use the whole word; for multi-word, split
     if len(query_lower.split()) == 1:
         query_terms = [query_lower]  # Use full query as single term
     else:
         query_terms = [term.strip() for term in query_lower.split() if len(term.strip()) > 2]
-    
+
     if not query_terms:
         return 0.5
-    
+
     title = (result.get("title") or "").lower()
     snippet = (result.get("snippet") or result.get("description") or "").lower()
     link = (result.get("link") or "").lower()
     url = link
-    
+    result_type = (result.get("type") or "").lower()
+
     # Combine all text for matching
     combined_text = f"{title} {snippet} {url}"
-    
+
     # Calculate term matches
     term_matches = 0
     exact_match = False
     partial_matches = 0
-    
+
     # Check for exact query match (highest priority)
     if query_lower in combined_text:
         exact_match = True
@@ -182,8 +188,8 @@ def calculate_relevance_score(result: Dict[str, Any], query: str) -> float:
                     if term in word or word in term:
                         partial_matches += 0.5
                         break
-    
-    # Calculate base score with improved logic
+
+    # Base score
     if exact_match:
         base_score = 0.85  # High score for exact match
     elif term_matches > 0:
@@ -196,23 +202,23 @@ def calculate_relevance_score(result: Dict[str, Any], query: str) -> float:
             base_score = 0.35
         else:
             base_score = 0.2  # Minimum score for any result
-    
+
     # Bonus for title matches (title is more important)
     title_matches = sum(1 for term in query_terms if term in title)
     if title_matches > 0:
         base_score += min(0.25, (title_matches / len(query_terms)) * 0.3)
-    
+
     # Bonus for URL matches
     url_matches = sum(1 for term in query_terms if term in url)
     if url_matches > 0:
         base_score += min(0.15, (url_matches / len(query_terms)) * 0.2)
-    
+
     # Bonus for snippet matches (content relevance)
     snippet_matches = sum(1 for term in query_terms if term in snippet)
     if snippet_matches > 0:
         base_score += min(0.1, (snippet_matches / len(query_terms)) * 0.15)
-    
-    # Penalty for common non-relevant domains (but less aggressive)
+
+    # Penalty for common non-relevant clearnet domains (search engines, socials)
     non_relevant_domains = [
         'startpage.com', 'duckduckgo.com', 'google.com', 'bing.com',
         'wikipedia.org/wiki', 'facebook.com', 'twitter.com', 'linkedin.com',
@@ -222,11 +228,27 @@ def calculate_relevance_score(result: Dict[str, Any], query: str) -> float:
         if domain in url and not any(term in url for term in query_terms):
             base_score *= 0.5  # Less aggressive penalty (was 0.3)
             break
-    
+
     # Reduced penalty for short snippets (they might still be relevant)
     if len(snippet) < 20:
         base_score *= 0.7  # Less aggressive penalty (was 0.5)
-    
+
+    # --- Dark web–specific tuning -----------------------------------------
+    if result_type == "dark_web" or ".onion" in url:
+        # Promote genuine onion services
+        base_score += 0.1
+
+        # Longer snippets/content usually indicate real pages, not directory listings
+        if len(snippet) > 200:
+            base_score += 0.1
+        elif len(snippet) < 60:
+            base_score *= 0.8  # Down-rank ultra-short, low-signal results
+
+        # Extra bonus if query terms appear in the onion URL itself
+        onion_host = url.split("/", 3)[2] if "//" in url else url
+        if any(term in onion_host for term in query_terms if len(term) > 3):
+            base_score += 0.1
+
     # Ensure score is between 0.0 and 1.0
     return max(0.0, min(1.0, base_score))
 

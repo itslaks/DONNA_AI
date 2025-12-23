@@ -82,8 +82,8 @@ def build_entity_graph(entities: Dict[str, Any], sources: List[Dict[str, Any]]) 
                         "source": url,
                         "strength": "co-occurrence"
                     })
-        except:
-            pass
+        except Exception as rel_error:
+            logger.debug(f"Relationship extraction failed (non-critical): {rel_error}")
     
     return relationships
 

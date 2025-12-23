@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/animations.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/enhanced-animations.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom-animations.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/enhancements.css') }}">
     <style>
         :root {
@@ -2383,6 +2385,11 @@
             console.log('✅ Socket.IO loaded successfully');
         }
     </script>
+    <!-- Authentication removed - no login/register required -->
+    <script type="module" src="{{ url_for('static', filename='js/ui-enhancements.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/clipboard-utils.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/quick-features.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/animation-performance.js') }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

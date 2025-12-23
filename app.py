@@ -11,8 +11,13 @@ Responsibilities:
 - Blueprint registration for API + UI
 """
 
+import json
 import logging
 import os
+import platform
+import threading
+import subprocess
+import sys
 from datetime import datetime, UTC
 from typing import Any, Dict, List, Optional
 
@@ -29,6 +34,11 @@ from flask_cors import CORS
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from redis import Redis
 from rq import Queue
+
+import urllib3
+
+# Suppress noisy HTTPS warnings for Tor circuit checks (development only)
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 try:
     from python_files.config import Config
@@ -64,6 +74,7 @@ def create_app(config_class: type = Config) -> Flask:
     app.config.from_object(config_class)
 
     _configure_logging(app)
+    _configure_database(app)
     _configure_redis_and_queue(app)
     _configure_socketio(app)
     _register_blueprints(app)
@@ -82,6 +93,28 @@ def _configure_logging(app: Flask) -> None:
     )
     app.logger.setLevel(log_level)
     app.logger.info("DONNA AI starting up with log level %s", logging.getLevelName(log_level))
+
+
+def _configure_database(app: Flask) -> None:
+    """Configure database connection."""
+    try:
+        from python_files.database import init_db
+        init_db(app)
+        app.logger.info("✅ Database initialized successfully")
+        app.extensions['database_available'] = True
+    except Exception as e:
+        app.logger.error(f"❌ Database initialization failed: {e}", exc_info=True)
+        # Check if it's a SQLAlchemy version compatibility issue
+        if "SQLCoreOperations" in str(e) or "TypingOnly" in str(e):
+            app.logger.error("⚠️ SQLAlchemy version incompatibility detected!")
+            app.logger.error("⚠️ Please upgrade SQLAlchemy: pip install --upgrade 'sqlalchemy>=2.0.36'")
+            app.logger.error("⚠️ Or use Python 3.11 or 3.12 instead of 3.13")
+        # Don't crash the app - allow it to run without database (session-based fallback)
+        app.logger.warning("⚠️ Running without database - using session-based storage only")
+        app.extensions['database_available'] = False
+
+
+# Authentication removed - no login/register required
 
 
 def _configure_redis_and_queue(app: Flask) -> None:
@@ -138,14 +171,30 @@ def _configure_socketio(app: Flask) -> None:
 
 
 def _register_blueprints(app: Flask) -> None:
+    """Register Flask blueprints."""
+    # Ensure all models are imported before routes to resolve relationships
+    with app.app_context():
+        try:
+            # Import models to ensure all relationships are defined
+            from python_files.models import SearchRecord, Entity, Annotation, ScheduledScan
+            # Force relationship resolution
+            _ = SearchRecord.__table__  # Access table to ensure model is registered
+            app.logger.debug("All models imported and relationships resolved")
+        except Exception as model_error:
+            app.logger.warning(f"Model import warning (may be OK): {model_error}")
+    
     try:
         from python_files.routes import api_bp
-    except ImportError:
-        api_bp = None
-        app.logger.warning("routes.api_bp not found yet; API routes will be unavailable")
-
-    if api_bp is not None:
-        app.register_blueprint(api_bp, url_prefix="/api")
+        if api_bp is not None:
+            app.register_blueprint(api_bp, url_prefix="/api")
+            app.logger.info("✅ API routes registered")
+        else:
+            app.logger.warning("API blueprint is None - API routes unavailable")
+    except ImportError as import_error:
+        app.logger.warning(f"routes.api_bp not found: {import_error}; API routes will be unavailable")
+    except Exception as route_error:
+        app.logger.error(f"Error registering API routes: {route_error}", exc_info=True)
+        # Don't crash - app can still serve static files
 
     @app.route("/")
     def index() -> str:
@@ -581,7 +630,7 @@ def handle_update_presence(data):
 def emit_search_progress(search_id: str, payload: Dict[str, Any], event: str = "search_progress") -> None:
     """
     Emit search progress updates via Socket.IO.
-    Works from background threads by using Flask application context.
+    Works from background threads and RQ workers by using Flask application context or Redis pub/sub.
     """
     room = _search_room_name(search_id)
     progress = payload.get('progress', 0)
@@ -599,8 +648,8 @@ def emit_search_progress(search_id: str, payload: Dict[str, Any], event: str = "
                 app = current_app._get_current_object()
                 if hasattr(app, 'extensions') and 'socketio' in app.extensions:
                     sock = app.extensions['socketio']
-            except:
-                pass
+            except Exception as e:
+                logger.debug(f"SocketIO context error (non-critical): {e}")
     except:
         pass
     
@@ -608,17 +657,37 @@ def emit_search_progress(search_id: str, payload: Dict[str, Any], event: str = "
     if not sock and socketio:
         sock = socketio
     
-    # Emit the event
+    # Method 3: For RQ workers (separate processes), use Redis pub/sub
+    if not sock:
+        try:
+            # Try to get Redis connection and publish progress update
+            from python_files.config import Config
+            try:
+                redis_pub = Redis.from_url(Config.REDIS_URL, socket_connect_timeout=2)
+                # Publish to Redis channel that the main app will subscribe to
+                channel = f"donna:search_progress:{search_id}"
+                redis_pub.publish(channel, json.dumps({
+                    'event': event,
+                    'room': room,
+                    'payload': payload
+                }))
+                logger.debug(f"[REDIS PUB] ✅ [{search_id[:8]}] Progress {progress}%: {message}")
+                return  # Successfully published to Redis
+            except Exception as redis_error:
+                logger.debug(f"Redis pub/sub failed (non-critical): {redis_error}")
+        except Exception as redis_import_error:
+            logger.debug(f"Could not use Redis pub/sub: {redis_import_error}")
+    
+    # Emit the event via Socket.IO if available
+    logger = logging.getLogger(__name__)
     if sock:
         try:
             sock.emit(event, payload, room=room, namespace='/')
-            print(f"[SOCKETIO] ✅ [{search_id[:8]}] Progress {progress}%: {message}")
+            logger.debug(f"[SOCKETIO] ✅ [{search_id[:8]}] Progress {progress}%: {message}")
         except Exception as e:
-            print(f"[SOCKETIO ERROR] Failed to emit: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.error(f"[SOCKETIO ERROR] Failed to emit: {e}", exc_info=True)
     else:
-        print(f"[SOCKETIO WARNING] SocketIO not available - progress update lost: {message}")
+        logger.warning(f"[SOCKETIO WARNING] SocketIO not available - progress update lost: {message}")
 
 
 def _search_room_name(search_id: str) -> str:
@@ -737,6 +806,90 @@ if __name__ == "__main__":
     )
 
     register_diagnostics_routes(app)
+    
+    # Load scheduled scans on startup
+    try:
+        from python_files.scheduler import load_all_scheduled_scans
+        # Pass app instance to ensure proper context
+        load_all_scheduled_scans(app)
+        app.logger.info("✅ Scheduled scans loaded")
+    except Exception as e:
+        app.logger.warning(f"⚠️ Could not load scheduled scans: {e}")
+
+    # Initialize Tor manager in background (non-blocking)
+    def init_tor_manager():
+        """Initialize Tor manager in background thread."""
+        try:
+            from python_files.tor_manager import get_tor_manager
+            app.logger.info("🔄 Initializing Tor manager...")
+            tor_manager = get_tor_manager(auto_start=True)
+            if tor_manager.ensure_circuit():
+                app.logger.info("✅ Tor manager initialized successfully")
+            else:
+                app.logger.warning("⚠️ Tor manager initialized but circuit not available (will retry when needed)")
+        except Exception as e:
+            app.logger.warning(f"⚠️ Could not initialize Tor manager: {e}")
+
+    # Start Tor initialization in background thread
+    tor_thread = threading.Thread(target=init_tor_manager, daemon=True, name="tor-init")
+    tor_thread.start()
+
+    # Start RQ worker in separate process if Redis is available
+    def start_rq_worker_process():
+        """
+        Start an RQ worker in a separate process.
+
+        Using a separate process avoids the 'signal only works in main thread'
+        issue on Windows and keeps the Flask dev server responsive.
+        """
+        try:
+            import time
+            time.sleep(2)  # Give Redis a moment to be ready
+
+            queue_name = app.config.get("RQ_QUEUE_NAME", "donna_searches")
+            app.logger.info(f"🚀 Starting RQ worker process for queue: {queue_name}")
+
+            # Ensure Redis is reachable before spawning worker
+            redis_url = app.config.get("REDIS_URL")
+            try:
+                test_redis = Redis.from_url(redis_url, socket_connect_timeout=5)
+                test_redis.ping()
+            except Exception as redis_error:
+                app.logger.warning(f"⚠️ Redis not ready for RQ worker: {redis_error}")
+                return
+
+            # Spawn worker process using the rq CLI module
+            # Equivalent to: rq worker donna_searches
+            cmd = [sys.executable, "-m", "rq", "worker", queue_name]
+            subprocess.Popen(
+                cmd,
+                stdout=None,
+                stderr=None,
+                stdin=subprocess.DEVNULL,
+            )
+
+            app.logger.info(f"✅ RQ worker process started successfully (Platform: {platform.system()})")
+        except Exception as e:
+            app.logger.warning(f"⚠️ Could not start RQ worker process: {e}")
+            app.logger.info("ℹ️ App will use threading fallback for background tasks")
+
+    # Only start RQ worker once in the reloader child process (if debug enabled)
+    is_debug = app.config.get("DEBUG", False)
+    is_reloader_child = os.environ.get("WERKZEUG_RUN_MAIN") == "true"
+
+    if task_queue:
+        if (not is_debug) or is_reloader_child:
+            worker_thread = threading.Thread(
+                target=start_rq_worker_process,
+                daemon=True,
+                name="rq-worker-process-spawner",
+            )
+            worker_thread.start()
+            app.logger.info("🔄 RQ worker process spawner thread started")
+        else:
+            app.logger.info("ℹ️ Skipping RQ worker start in initial reloader process")
+    else:
+        app.logger.info("ℹ️ RQ worker not started (Redis not available, will use threading)")
 
     port = int(os.environ.get("PORT", 5000))
     # Note: use_reloader can cause Socket.IO connection drops during development

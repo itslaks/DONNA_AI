@@ -130,9 +130,23 @@ def _get_headers(referer: Optional[str] = None, additional: Optional[Dict[str, s
     return headers
 
 
-def _random_delay(min_seconds: float = 0.5, max_seconds: float = 2.0) -> None:
-    """Add random delay to mimic human behavior."""
-    time.sleep(random.uniform(min_seconds, max_seconds))
+def _random_delay(min_seconds: float = None, max_seconds: float = None) -> None:
+    """Add random delay to mimic human behavior. Uses config values for optimal performance."""
+    try:
+        from python_files.config import Config
+        if min_seconds is None:
+            min_seconds = Config.SCRAPE_DELAY_MIN
+        if max_seconds is None:
+            max_seconds = Config.SCRAPE_DELAY_MAX
+    except:
+        # Fallback to defaults if config not available
+        if min_seconds is None:
+            min_seconds = 0.1
+        if max_seconds is None:
+            max_seconds = 0.5
+    
+    if min_seconds > 0:
+        time.sleep(random.uniform(min_seconds, max_seconds))
 
 
 def fetch_with_retry(
@@ -164,8 +178,8 @@ def fetch_with_retry(
                     'http': proxy_url,
                     'https': proxy_url,
                 }
-        except:
-            pass
+        except Exception as proxy_error:
+            logger.debug(f"Proxy setup failed (non-critical): {proxy_error}")
     
     for attempt in range(retries):
         try:
@@ -461,13 +475,14 @@ def search_github(query: str, limit: int = 10) -> List[Dict[str, Any]]:
                     "title": item.get('full_name', ''),
                     "snippet": item.get('description', ''),
                     "link": item.get('html_url', ''),
-                    "type": "github",
+                    "type": "deep_web",
                     "source": "github",
                     "relevance_score": 0.7,  # GitHub results are generally relevant
                     "metadata": {
                         "stars": item.get('stargazers_count', 0),
                         "language": item.get('language', ''),
                         "updated": item.get('updated_at', ''),
+                        "source_name": "GitHub",
                     }
                 })
     except Exception as e:
@@ -499,12 +514,13 @@ def search_archive_org(query: str, limit: int = 10) -> List[Dict[str, Any]]:
                             "title": f"Archive: {original_url}",
                             "snippet": f"Archived on {timestamp}",
                             "link": archive_url,
-                            "type": "archive",
+                            "type": "deep_web",
                             "source": "archive.org",
                             "relevance_score": 0.6,
                             "metadata": {
                                 "timestamp": timestamp,
                                 "original_url": original_url,
+                                "source_name": "Archive.org",
                             }
                         })
     except Exception as e:
@@ -535,10 +551,10 @@ def search_pastebin(query: str, limit: int = 10) -> List[Dict[str, Any]]:
                     "title": f"Pastebin: {paste_id}",
                     "snippet": f"Paste containing '{query}'",
                     "link": paste_url,
-                    "type": "pastebin",
+                    "type": "deep_web",
                     "source": "pastebin",
                     "relevance_score": 0.6,
-                    "metadata": {"paste_id": paste_id}
+                    "metadata": {"paste_id": paste_id, "source_name": "Pastebin"}
                 })
                 if len(results) >= limit:
                     break
@@ -573,13 +589,14 @@ def search_whois(domain: str) -> List[Dict[str, Any]]:
                 "title": f"WHOIS: {domain_clean}",
                 "snippet": f"Registrar: {whois_data.get('registrarName', 'Unknown')}, Created: {whois_data.get('createdDate', 'Unknown')}",
                 "link": f"https://www.whois.com/whois/{domain_clean}",
-                "type": "whois",
+                "type": "deep_web",
                 "source": "whois",
                 "relevance_score": 0.8,
                 "metadata": {
                     "domain": domain_clean,
                     "registrar": whois_data.get('registrarName', ''),
                     "created": whois_data.get('createdDate', ''),
+                    "source_name": "WHOIS",
                     "expires": whois_data.get('expiresDate', ''),
                 }
             })
@@ -608,13 +625,13 @@ def search_dns(domain: str) -> List[Dict[str, Any]]:
                 "title": f"DNS A Record: {domain_clean}",
                 "snippet": f"IP Address: {ip}",
                 "link": f"https://dnschecker.org/#A/{domain_clean}",
-                "type": "dns",
+                "type": "deep_web",
                 "source": "dns",
                 "relevance_score": 0.7,
                 "metadata": {"domain": domain_clean, "ip": ip, "record_type": "A"}
             })
-        except:
-            pass
+        except Exception as proxy_error:
+            logger.debug(f"Proxy setup failed (non-critical): {proxy_error}")
         
         # Get MX records
         try:
@@ -624,13 +641,13 @@ def search_dns(domain: str) -> List[Dict[str, Any]]:
                     "title": f"DNS MX Records: {domain_clean}",
                     "snippet": f"Found {len(mx_records)} MX records",
                     "link": f"https://dnschecker.org/#MX/{domain_clean}",
-                    "type": "dns",
+                    "type": "deep_web",
                     "source": "dns",
                     "relevance_score": 0.6,
-                    "metadata": {"domain": domain_clean, "record_type": "MX"}
+                    "metadata": {"domain": domain_clean, "record_type": "MX", "source_name": "DNS"}
                 })
-        except:
-            pass
+        except Exception as proxy_error:
+            logger.debug(f"Proxy setup failed (non-critical): {proxy_error}")
     except Exception as e:
         print(f"[DNS] Query error: {str(e)[:100]}")
     
@@ -645,7 +662,7 @@ def search_shodan(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     results = []
     try:
         from python_files.config import Config
-        api_key = os.environ.get("SHODAN_API_KEY")
+        api_key = Config.SHODAN_API_KEY or os.environ.get("SHODAN_API_KEY")
         
         if not api_key:
             return results
@@ -660,18 +677,27 @@ def search_shodan(query: str, limit: int = 10) -> List[Dict[str, Any]]:
                 org = match.get('org', 'Unknown')
                 port = match.get('port', '')
                 
+                # Build comprehensive snippet
+                product = match.get('product', '')
+                snippet_parts = [f"Organization: {org}"]
+                if port:
+                    snippet_parts.append(f"Port: {port}")
+                if product:
+                    snippet_parts.append(f"Product: {product}")
+                
                 results.append({
-                    "title": f"Shodan: {ip}:{port}",
-                    "snippet": f"Organization: {org}, Port: {port}",
+                    "title": f"Shodan Host: {ip}",
+                    "snippet": " | ".join(snippet_parts),
                     "link": f"https://www.shodan.io/host/{ip}",
-                    "type": "shodan",
+                    "type": "deep_web",
                     "source": "shodan",
                     "relevance_score": 0.8,
                     "metadata": {
                         "ip": ip,
                         "port": port,
                         "org": org,
-                        "product": match.get('product', ''),
+                        "product": product,
+                        "source_name": "Shodan"
                     }
                 })
     except Exception as e:
@@ -687,7 +713,8 @@ def search_virustotal(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     """
     results = []
     try:
-        api_key = os.environ.get("VIRUSTOTAL_API_KEY")
+        from python_files.config import Config
+        api_key = Config.VIRUSTOTAL_API_KEY or os.environ.get("VIRUSTOTAL_API_KEY")
         
         if not api_key:
             return results
@@ -710,14 +737,21 @@ def search_virustotal(query: str, limit: int = 10) -> List[Dict[str, Any]]:
                 positives = data.get('positives', 0)
                 total = data.get('total', 0)
                 
+                # Build comprehensive snippet
+                threat_level = "High" if positives > 5 else "Medium" if positives > 0 else "Low"
+                snippet = f"Threat Level: {threat_level} | Detections: {positives}/{total} engines"
+                if data.get('scan_date'):
+                    snippet += f" | Scanned: {data.get('scan_date', '')[:10]}"
+                
                 results.append({
                     "title": f"VirusTotal: {query}",
-                    "snippet": f"Detections: {positives}/{total}",
+                    "snippet": snippet,
                     "link": data.get('permalink', f"https://www.virustotal.com/gui/search/{query}"),
-                    "type": "virustotal",
+                    "type": "deep_web",
                     "source": "virustotal",
                     "relevance_score": 0.9 if positives > 0 else 0.7,
                     "metadata": {
+                        "threat_level": threat_level,
                         "positives": positives,
                         "total": total,
                         "scan_date": data.get('scan_date', ''),
@@ -732,22 +766,31 @@ def search_virustotal(query: str, limit: int = 10) -> List[Dict[str, Any]]:
 def search_censys(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     """
     Search Censys for internet-wide scanning data.
-    Requires CENSYS_API_KEY in environment.
+    Requires CENSYS_API_KEY in environment (Bearer token authentication).
+    Updated for Censys v2 API which uses API key only.
     """
     results = []
     try:
-        api_key = os.environ.get("CENSYS_API_KEY")
+        from python_files.config import Config
+        
+        # Censys now uses API key only (Bearer token)
+        api_key = Config.CENSYS_API_KEY
         
         if not api_key:
             return results
         
-        url = f"https://search.censys.io/api/v2/hosts/search"
+        url = "https://search.censys.io/api/v2/hosts/search"
         headers = _get_headers()
         headers["Authorization"] = f"Bearer {api_key}"
         headers["Content-Type"] = "application/json"
-        payload = {"q": query, "per_page": limit}
+        headers["Accept"] = "application/json"
         
-        response = requests.post(url, json=payload, headers=headers, timeout=15)
+        payload = {
+            "q": query,
+            "per_page": min(limit, 100)  # Censys max is 100 per page
+        }
+        
+        response = requests.post(url, json=payload, headers=headers, timeout=20)
         
         if response.status_code == 200:
             data = response.json()
@@ -762,18 +805,46 @@ def search_censys(query: str, limit: int = 10) -> List[Dict[str, Any]]:
                 services = result.get('services', [])
                 protocols = [s.get('service_name', '') for s in services[:3] if s.get('service_name')]
                 
+                # Extract additional information for better display
+                ports = [str(s.get('port', '')) for s in services[:5] if s.get('port')]
+                location = result.get('location', {})
+                country = location.get('country', '')
+                city = location.get('city', '')
+                
+                # Build comprehensive snippet for frontend display
+                snippet_parts = []
+                if protocols:
+                    snippet_parts.append(f"Services: {', '.join(protocols[:5])}")
+                if ports:
+                    snippet_parts.append(f"Ports: {', '.join(ports[:5])}")
+                if country:
+                    location_str = f"{city}, {country}".strip(', ') if city else country
+                    snippet_parts.append(f"Location: {location_str}")
+                
+                snippet = ' | '.join(snippet_parts) if snippet_parts else f"Host discovered: {ip}"
+                
                 results.append({
-                    "title": f"Censys: {ip}",
-                    "snippet": f"Protocols: {', '.join(protocols) if protocols else 'N/A'}",
+                    "title": f"Censys Host: {ip}",
+                    "snippet": snippet,
                     "link": f"https://search.censys.io/hosts/{ip}",
-                    "type": "censys",
+                    "type": "deep_web",
                     "source": "censys",
-                    "relevance_score": 0.75,
+                    "relevance_score": 0.8,
                     "metadata": {
                         "ip": ip,
                         "protocols": protocols,
+                        "ports": ports,
+                        "location": location,
+                        "services_count": len(services),
+                        "source_name": "Censys"
                     }
                 })
+        elif response.status_code == 401:
+            print(f"[CENSYS] Authentication failed - check API key")
+        elif response.status_code == 403:
+            print(f"[CENSYS] Access forbidden - check API key permissions")
+        else:
+            print(f"[CENSYS] API error: {response.status_code}")
     except Exception as e:
         print(f"[CENSYS] Search error: {str(e)[:100]}")
     
@@ -805,10 +876,10 @@ def search_pwned_passwords(password: str) -> List[Dict[str, Any]]:
                         "title": f"Pwned Passwords: Password Found",
                         "snippet": f"Password found in {count} data breaches",
                         "link": f"https://haveibeenpwned.com/Passwords",
-                        "type": "pwnedpasswords",
+                        "type": "deep_web",
                         "source": "pwnedpasswords",
                         "relevance_score": 0.9 if count > 0 else 0.3,
-                        "metadata": {"breach_count": count, "type": "password"}
+                        "metadata": {"breach_count": count, "type": "password", "source_name": "Have I Been Pwned"}
                     })
                     break
             # If password not found in breaches
@@ -817,10 +888,10 @@ def search_pwned_passwords(password: str) -> List[Dict[str, Any]]:
                     "title": f"Pwned Passwords: Password Not Found",
                     "snippet": "Password not found in any known data breaches",
                     "link": f"https://haveibeenpwned.com/Passwords",
-                    "type": "pwnedpasswords",
+                    "type": "deep_web",
                     "source": "pwnedpasswords",
                     "relevance_score": 0.1,
-                    "metadata": {"breach_count": 0, "type": "password"}
+                    "metadata": {"breach_count": 0, "type": "password", "source_name": "Have I Been Pwned"}
                 })
     except Exception as e:
         print(f"[PWNED_PASSWORDS] Search error: {str(e)[:100]}")
@@ -856,10 +927,10 @@ def search_urlscan(query: str, limit: int = 10) -> List[Dict[str, Any]]:
                 "title": f"URLScan: {query}",
                 "snippet": f"Scan submitted, ID: {scan_id}",
                 "link": result_url,
-                "type": "urlscan",
+                "type": "deep_web",
                 "source": "urlscan",
                 "relevance_score": 0.7,
-                "metadata": {"scan_id": scan_id, "url": query}
+                "metadata": {"scan_id": scan_id, "url": query, "source_name": "URLScan.io"}
             })
     except Exception as e:
         print(f"[URLSCAN] Search error: {str(e)[:100]}")
@@ -870,11 +941,12 @@ def search_urlscan(query: str, limit: int = 10) -> List[Dict[str, Any]]:
 def search_otx(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     """
     Search OTX (AlienVault) for threat intelligence.
-    Requires OTX_API_KEY in environment.
+    Requires OTX_API_key in environment.
     """
     results = []
     try:
-        api_key = os.environ.get("OTX_API_KEY")
+        from python_files.config import Config
+        api_key = Config.OTX_API_key or os.environ.get("OTX_API_key")
         
         if not api_key:
             return results
@@ -907,22 +979,26 @@ def search_otx(query: str, limit: int = 10) -> List[Dict[str, Any]]:
             
             if pulse_count > 0:
                 # Get pulse details
-                pulse_names = [p.get("name", "Unknown") for p in pulses]
+                pulse_names = [p.get("name", "Unknown")[:50] for p in pulses[:3]]
+                pulse_count_total = pulse_info.get("count", pulse_count)
+                
+                snippet = f"Threat Pulses: {pulse_count_total} | Top: {', '.join(pulse_names)}"
                 pulse_ids = [p.get("id", "") for p in pulses]
                 
                 results.append({
                     "title": f"OTX Threat Intelligence: {query}",
-                    "snippet": f"Found in {pulse_count} threat intelligence pulse(s): {', '.join(pulse_names[:3])}",
+                    "snippet": snippet,
                     "link": f"https://otx.alienvault.com/indicator/{query}",
-                    "type": "otx",
+                    "type": "deep_web",
                     "source": "otx",
                     "relevance_score": 0.9 if pulse_count > 5 else 0.7 if pulse_count > 0 else 0.5,
                     "metadata": {
                         "query": query,
-                        "pulse_count": pulse_count,
+                        "pulse_count": pulse_count_total,
                         "pulses": pulse_names,
                         "pulse_ids": pulse_ids,
                         "reputation": data.get("reputation", 0),
+                        "source_name": "OTX AlienVault",
                     }
                 })
         elif response.status_code == 404:

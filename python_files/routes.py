@@ -16,12 +16,13 @@ from python_files.exporter import (
     export_pdf, export_markdown, export_json, export_csv,
     export_xml, export_html, export_excel, export_yaml
 ) 
-from python_files.models import get_search, list_searches
+from python_files.models import get_search, list_searches, SearchRecord
 from python_files.validators import (
     validate_search_query, validate_search_mode, validate_search_id,
     validate_export_format, validate_limit, validate_ai_action,
     ValidationError
 )
+# Authentication removed - no login/register required
 
 from app import record_search_in_session, update_search_status_in_session
 
@@ -54,6 +55,9 @@ def handle_errors(f):
             }), 500
     return decorated_function
 
+# Authentication removed - no login/register required
+
+# Search routes
 @api_bp.route("/search", methods=["POST"])
 @handle_errors
 def search():
@@ -95,54 +99,124 @@ def search():
     )
 
     search_id = str(uuid.uuid4())
+    user_id = None  # No authentication required
 
+    # Create search record in database (if available)
+    try:
+        from python_files.database import db
+        from flask import current_app
+        
+        # Check if database is available
+        db_available = current_app.extensions.get('database_available', True)
+        if db_available and db and hasattr(SearchRecord, 'query'):
+            record = SearchRecord(
+                id=search_id,
+                user_id=user_id,
+                query=query,
+                mode=mode,
+                status='queued',
+                advanced_options=advanced
+            )
+            db.session.add(record)
+            db.session.commit()
+            logger.info(f"Search record created in database: {search_id}")
+    except Exception as e:
+        logger.warning(f"Failed to create search record in database: {e}")
+        # Continue without database - use session fallback
+        logger.info("Using session-based storage for search record")
+    
+    # Also record in session for backward compatibility
     try:
         record_search_in_session(query, mode, search_id, "queued")
     except Exception as e:
         logger.warning(f"Failed to record search in session: {e}")
 
-    # 👇 CAPTURE REAL APP OBJECT
-    app = current_app._get_current_object()
-    
-    # Store socketio in a way that's accessible from background thread
-    from app import socketio as global_socketio
-    app_socketio = global_socketio
-
-    # 👇 MUST BE NESTED HERE
-    def run_search_async():
-        with app.app_context():
+    # Use RQ queue instead of threading for better scalability
+    try:
+        task_queue = current_app.extensions.get('task_queue')
+        if task_queue:
+            # Check if there are active workers before enqueueing
+            # If no workers, fall back to threading immediately
             try:
-                # Ensure socketio is available in app extensions
-                if 'socketio' not in app.extensions:
-                    app.extensions['socketio'] = app_socketio
+                from rq import Worker
+                workers = list(Worker.all(connection=task_queue.connection))
+                active_workers = [w for w in workers if w.state in ('busy', 'idle')]
                 
-                logger.info(f"Background thread started for search: {search_id}")
-                search_task(
-                    query=query,
-                    mode=mode,
-                    advanced=advanced,
-                    search_id=search_id,
-                )
-            except Exception as e:
-                logger.error(f"Search thread failed: {e}", exc_info=True)
-                # Update search status to failed
+                if not active_workers:
+                    logger.warning("No active RQ workers detected, falling back to threading")
+                    task_queue = None  # Force fallback to threading
+                else:
+                    logger.info(f"Found {len(active_workers)} active RQ worker(s)")
+            except Exception as worker_check_error:
+                logger.debug(f"Could not check for active workers: {worker_check_error}, will try to enqueue anyway")
+                # Continue with enqueueing - worker might start later
+            
+            if task_queue:
+                # Enqueue job in Redis queue
                 try:
-                    from python_files.models import get_search, save_search
-                    record = get_search(search_id)
-                    if record:
-                        record.status = 'failed'
-                        record.error = str(e)[:500]  # Limit error message length
-                        save_search(record)
-                except:
-                    pass
+                    job = task_queue.enqueue(
+                        'python_files.tasks.search_task',
+                        query=query,
+                        mode=mode,
+                        advanced=advanced,
+                        search_id=search_id,
+                        job_timeout='30m',  # 30 minute timeout
+                        result_ttl=86400  # Keep results for 24 hours
+                    )
+                    logger.info(f"Search {search_id} enqueued as job {job.id}")
+                except Exception as queue_error:
+                    logger.warning(f"Failed to enqueue in Redis queue: {queue_error}, falling back to threading")
+                    task_queue = None  # Force fallback to threading
+        
+        if not task_queue:
+            # Fallback to threading if Redis is not available
+            logger.warning("Redis queue not available, falling back to threading")
+            import threading
+            from python_files.tasks import search_task
+            
+            app = current_app._get_current_object()
+            from app import socketio as global_socketio
+            app_socketio = global_socketio
 
-    # Start background thread
-    thread = threading.Thread(
-        target=run_search_async,
-        daemon=True,
-        name=f"search-{search_id[:8]}"
-    )
-    thread.start()
+            def run_search_async():
+                with app.app_context():
+                    try:
+                        if 'socketio' not in app.extensions:
+                            app.extensions['socketio'] = app_socketio
+                        logger.info(f"Background thread started for search: {search_id}")
+                        search_task(
+                            query=query,
+                            mode=mode,
+                            advanced=advanced,
+                            search_id=search_id,
+                        )
+                    except Exception as e:
+                        logger.error(f"Search thread failed: {e}", exc_info=True)
+                        try:
+                            from python_files.models import get_search, save_search
+                            record = get_search(search_id)
+                            if record:
+                                record.status = 'failed'
+                                record.error = str(e)[:500]
+                                save_search(record)
+                        except Exception as save_error:
+                            logger.warning(f"Failed to save search status: {save_error}")
+
+            thread = threading.Thread(
+                target=run_search_async,
+                daemon=True,
+                name=f"search-{search_id[:8]}"
+            )
+            thread.start()
+            logger.info(f"Search {search_id} started in background thread")
+    except Exception as e:
+        logger.error(f"Failed to start search: {e}", exc_info=True)
+        # Don't raise - return error response instead
+        return jsonify({
+            "error": "Failed to start search",
+            "message": str(e)[:200],
+            "search_id": search_id
+        }), 500
 
     return jsonify({
         "job_id": search_id,
@@ -242,9 +316,10 @@ def get_search_status(search_id):
 def get_search_history():
     """Get recent search history with validation."""
     limit = validate_limit(request.args.get('limit', 50, type=int), max_limit=100, default=50)
+    user_id = None  # No authentication required
     
     try:
-        records = list_searches(limit)
+        records = list_searches(limit=limit, user_id=user_id)
         
         return jsonify({
             'items': [r.to_dict() for r in records],
@@ -254,7 +329,13 @@ def get_search_history():
         
     except Exception as e:
         logger.error(f"Error getting search history: {e}", exc_info=True)
-        raise
+        # Return empty result instead of raising to prevent 500 errors
+        return jsonify({
+            'items': [],
+            'total': 0,
+            'limit': limit,
+            'error': 'Failed to load search history'
+        }), 200
 
 
 @api_bp.route('/export', methods=['POST'])
@@ -475,6 +556,146 @@ def share_search():
         })
     except Exception as e:
         logger.error(f"Error sharing search: {e}", exc_info=True)
+        raise
+
+
+@api_bp.route('/blockchain/trace', methods=['POST'])
+@handle_errors
+def trace_blockchain():
+    """Trace cryptocurrency address."""
+    if not request.is_json:
+        raise ValidationError("Request must be JSON")
+    
+    data = request.get_json()
+    address = data.get('address', '').strip()
+    currency = data.get('currency', 'bitcoin').strip().lower()
+    
+    if not address:
+        raise ValidationError("Address is required")
+    
+    try:
+        from python_files.blockchain_tracer import get_blockchain_tracer
+        tracer = get_blockchain_tracer()
+        result = tracer.trace_address(address, currency)
+        
+        return jsonify({
+            'success': True,
+            'result': result
+        })
+    except Exception as e:
+        logger.error(f"Error tracing blockchain address: {e}", exc_info=True)
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/scheduled-scans', methods=['GET'])
+@handle_errors
+def list_scheduled_scans():
+    """List scheduled scans."""
+    user_id = None  # No authentication required
+    
+    try:
+        from python_files.models import ScheduledScan
+        from python_files.database import db
+        scans = db.session.query(ScheduledScan).filter_by(user_id=user_id).order_by(ScheduledScan.created_at.desc()).all()
+        
+        return jsonify({
+            'success': True,
+            'scans': [s.to_dict() for s in scans]
+        })
+    except Exception as e:
+        logger.error(f"Error listing scheduled scans: {e}", exc_info=True)
+        raise
+
+
+@api_bp.route('/scheduled-scans', methods=['POST'])
+@handle_errors
+def create_scheduled_scan():
+    """Create a new scheduled scan."""
+    if not request.is_json:
+        raise ValidationError("Request must be JSON")
+    
+    data = request.get_json()
+    user_id = None  # No authentication required
+    
+    name = data.get('name', '').strip()
+    query = data.get('query', '').strip()
+    mode = validate_search_mode(data.get('mode', 'both'))
+    schedule_type = data.get('schedule_type', 'daily')
+    schedule_config = data.get('schedule_config')
+    alert_on_findings = data.get('alert_on_findings', False)
+    alert_keywords = data.get('alert_keywords', [])
+    
+    if not name or not query:
+        raise ValidationError("Name and query are required")
+    
+    try:
+        from python_files.models import ScheduledScan
+        from python_files.database import db
+        from python_files.scheduler import schedule_scan
+        
+        scan = ScheduledScan(
+            user_id=user_id,
+            name=name,
+            query=query,
+            mode=mode,
+            schedule_type=schedule_type,
+            schedule_config=schedule_config,
+            is_active=True,
+            alert_on_findings=alert_on_findings,
+            alert_keywords=alert_keywords
+        )
+        
+        db.session.add(scan)
+        db.session.commit()
+        
+        # Schedule the scan
+        schedule_scan(scan)
+        
+        return jsonify({
+            'success': True,
+            'scan': scan.to_dict()
+        }), 201
+    except Exception as e:
+        logger.error(f"Error creating scheduled scan: {e}", exc_info=True)
+        raise
+
+
+@api_bp.route('/system/stats', methods=['GET'])
+@handle_errors
+def get_system_stats():
+    """Get system statistics."""
+    try:
+        from python_files.features import get_system_stats
+        stats = get_system_stats()
+        return jsonify({
+            'success': True,
+            'stats': stats
+        })
+    except Exception as e:
+        logger.error(f"Error getting system stats: {e}", exc_info=True)
+        raise
+
+
+@api_bp.route('/features/status', methods=['GET'])
+@handle_errors
+def get_features_status():
+    """Get feature status."""
+    try:
+        from python_files.features import get_feature_manager
+        
+        feature_manager = get_feature_manager()
+        features = feature_manager.get_feature_status()
+        
+        # Return all features (no role-based filtering)
+        filtered_features = features
+        
+        # Authentication removed - no user_role needed
+        return jsonify({
+            'success': True,
+            'features': filtered_features
+        })
+    except Exception as e:
+        logger.error(f"Error getting features status: {e}", exc_info=True)
         raise
 
 

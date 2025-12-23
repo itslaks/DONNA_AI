@@ -80,78 +80,99 @@ def _build_llm_prompt(
         url = src.get("link") or src.get("url") or "Unknown"
         src_type = src.get("type") or "unknown"
         preview = (scraped_content.get(url) or "")[:800]
-        source_summaries.append(f"{i}. [{src_type.upper()}] {url}\n{preview}")
+        
+        # Include ML metadata if available
+        ml_metadata = []
+        if src.get("classification"):
+            cat = src.get("classification", {}).get("category", "unknown")
+            conf = src.get("classification", {}).get("confidence", 0.0)
+            ml_metadata.append(f"Category: {cat} (confidence: {conf:.2f})")
+        if src.get("organic_relevance"):
+            rel_score = src.get("organic_relevance", {}).get("final_score", 0.0)
+            ml_metadata.append(f"Relevance: {rel_score:.2f}")
+        if src.get("relevance_score"):
+            ml_metadata.append(f"Relevance Score: {src['relevance_score']:.2f}")
+        
+        metadata_str = f" | {' | '.join(ml_metadata)}" if ml_metadata else ""
+        source_summaries.append(f"{i}. [{src_type.upper()}]{metadata_str}\nURL: {url}\nContent: {preview}")
 
     entity_summary = json.dumps(entities, indent=2, default=str)
     stats_summary = json.dumps(statistics, indent=2, default=str)
     confidence_summary = json.dumps(confidence, indent=2, default=str)
 
     return f"""
-You are an OSINT intelligence analyst. You will receive:
+You are an OSINT intelligence analyst performing CONTROLLED NARRATION. You will receive:
 - A research query
-- Extracted entities and statistics from scraped content
-- Confidence metrics and a set of raw source excerpts
+- Extracted entities and statistics from scraped content (PRE-COMPUTED)
+- Confidence metrics (PRE-COMPUTED)
+- Document classifications and relevance scores (PRE-COMPUTED)
+- A set of source excerpts with structured metadata
 
-Your task is to produce a **structured JSON object** describing an intelligence report
-for a professional analyst UI. Do **not** include markdown, only JSON.
+CRITICAL INSTRUCTIONS - CONTROLLED NARRATION ONLY:
+1. You MUST ONLY explain and synthesize the structured evidence provided below
+2. DO NOT invent, infer, or create findings that are not directly supported by the evidence
+3. DO NOT add information that is not present in the source excerpts or entity lists
+4. Your role is to provide clear, professional narration of the structured data, not to discover new information
+5. If evidence is weak or missing, state that clearly - do not fill gaps with speculation
+6. All findings MUST be traceable to the source excerpts or entities provided
 
 RESEARCH QUERY:
 {query}
 
-ENTITIES (PRE-EXTRACTED):
+ENTITIES (PRE-EXTRACTED - USE THESE EXACTLY AS PROVIDED):
 {entity_summary}
 
-STATISTICS:
+STATISTICS (PRE-COMPUTED - USE THESE EXACTLY AS PROVIDED):
 {stats_summary}
 
-CONFIDENCE METRICS:
+CONFIDENCE METRICS (PRE-COMPUTED - USE THESE EXACTLY AS PROVIDED):
 {confidence_summary}
 
-SOURCE EXCERPTS:
+SOURCE EXCERPTS WITH METADATA (ONLY USE INFORMATION FROM THESE):
 {chr(10).join(source_summaries)}
 
-RESPONSE FORMAT (STRICT JSON):
+RESPONSE FORMAT (STRICT JSON - CONTROLLED NARRATION):
 {{
-  "executive_summary": "2-3 paragraph human-readable summary of key findings.",
+  "executive_summary": "2-3 paragraph summary EXPLAINING the structured evidence provided. Reference specific entity counts, source counts, and key findings from the evidence. DO NOT add information not in the evidence.",
   "methodology": {{
-    "overview": "Short description of approach.",
-    "dark_web_sources": "Count and qualitative description.",
-    "surface_web_sources": "Count and qualitative description.",
-    "timeframe": "Describe apparent timeframe if observable, else 'Unknown'.",
-    "limitations": ["Short bullet-style limitations"]
+    "overview": "Description based on the statistics and source metadata provided.",
+    "dark_web_sources": "Count and description based on source metadata (count dark web sources from the source excerpts).",
+    "surface_web_sources": "Count and description based on source metadata (count surface web sources from the source excerpts).",
+    "timeframe": "Only describe timeframe if explicitly mentioned in source excerpts or metadata, else 'Unknown'.",
+    "limitations": ["Limitations based on the confidence metrics and source quality provided"]
   }},
   "dark_web_findings": [
     {{
-      "title": "Finding title",
-      "summary": "Short narrative summary.",
-      "evidence_snippet": "Direct quote or paraphrase from sources.",
-      "source_ref": "Primary .onion or description if redacted.",
-      "confidence": "high|medium|low"
+      "title": "Finding title derived from source excerpt",
+      "summary": "Narrative summary EXPLAINING the evidence from source excerpts. Quote or reference specific evidence.",
+      "evidence_snippet": "MUST be a direct quote or close paraphrase from the source excerpts provided above.",
+      "source_ref": "URL or source identifier from the source excerpts.",
+      "confidence": "high|medium|low based on the confidence metrics provided"
     }}
   ],
   "surface_web_findings": [
     {{
-      "title": "Finding title",
-      "summary": "Short narrative summary.",
-      "evidence_snippet": "Direct quote or paraphrase from web sources.",
-      "source_ref": "Primary URL.",
-      "confidence": "high|medium|low"
+      "title": "Finding title derived from source excerpt",
+      "summary": "Narrative summary EXPLAINING the evidence from source excerpts. Quote or reference specific evidence.",
+      "evidence_snippet": "MUST be a direct quote or close paraphrase from the source excerpts provided above.",
+      "source_ref": "URL from the source excerpts.",
+      "confidence": "high|medium|low based on the confidence metrics provided"
     }}
   ],
   "extracted_data": {{
-    "emails": [],
-    "domains": [],
-    "ips": [],
-    "hashes": [],
+    "emails": ["List emails EXACTLY as provided in ENTITIES section above"],
+    "domains": ["List domains EXACTLY as provided in ENTITIES section above"],
+    "ips": ["List IPs EXACTLY as provided in ENTITIES section above"],
+    "hashes": ["List hashes EXACTLY as provided in ENTITIES section above"],
     "other": []
   }},
   "pattern_analysis": {{
-    "timeline": "Narrative of temporal patterns, if any.",
-    "source_map": "Narrative of how sources relate.",
-    "entity_graph": "Narrative description of key entity relationships."
+    "timeline": "Only describe temporal patterns if explicitly mentioned in source excerpts, else 'No temporal patterns identified in evidence'.",
+    "source_map": "Describe relationships between sources based on the source excerpts and metadata provided.",
+    "entity_graph": "Describe entity relationships based ONLY on the entities and statistics provided. Do not infer relationships not present in the data."
   }},
   "low_confidence_signals": [
-    "Free-text descriptions of weak or ambiguous signals."
+    "Only list signals that are explicitly identified in the confidence metrics or source metadata. Do not invent low-confidence signals."
   ],
   "source_index": [
     {{
@@ -289,6 +310,7 @@ def _fallback_structured_report(
     confidence: Dict[str, Any],
     sources: List[Dict[str, Any]],
     scraped_content: Optional[Dict[str, str]] = None,
+    metadata: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Deterministic, non-LLM report for offline mode with human-readable formatting."""
     dark = [s for s in sources if s.get("type") == "dark_web"]
@@ -297,18 +319,22 @@ def _fallback_structured_report(
     # Try to use advanced report generator if available
     try:
         from python_files.advanced_report_generator import generate_ultimate_report
-        advanced_report = generate_ultimate_report(
-            query=query,
-            sources=sources,
-            scraped_content=scraped_content or {},
-            entities=entities,
-            statistics=statistics,
-            confidence=confidence,
-            metadata=metadata,
-        )
+        # Only pass metadata if it's provided and not None
+        report_kwargs = {
+            'query': query,
+            'sources': sources,
+            'scraped_content': scraped_content or {},
+            'entities': entities,
+            'statistics': statistics,
+            'confidence': confidence,
+        }
+        if metadata:
+            report_kwargs['metadata'] = metadata
+        advanced_report = generate_ultimate_report(**report_kwargs)
         return advanced_report
-    except ImportError:
-        pass  # Fall back to basic report generation
+    except (ImportError, TypeError) as e:
+        # Fall back to basic report generation if advanced generator fails
+        pass
     
     # Generate human-readable executive summary
     total_results = statistics.get('results_total', 0)

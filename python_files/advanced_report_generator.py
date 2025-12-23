@@ -26,10 +26,31 @@ def generate_ultimate_report(
     Works without AI - uses sophisticated pattern analysis and data synthesis.
     """
     
-    # Categorize sources
-    dark_web_sources = [s for s in sources if s.get("type") == "dark_web" or ".onion" in s.get("link", "")]
-    surface_web_sources = [s for s in sources if s not in dark_web_sources]
-    deep_web_sources = [s for s in sources if s.get("type") in ["github", "archive", "database"]]
+    # Categorize sources - improved categorization
+    dark_web_sources = [
+        s for s in sources 
+        if s.get("type") == "dark_web" 
+        or ".onion" in s.get("link", "").lower()
+        or s.get("source") == "dark_web"
+    ]
+    
+    # Deep web sources - includes all API-based and database sources
+    deep_web_sources = [
+        s for s in sources 
+        if s.get("type") == "deep_web"
+        or s.get("source") in ["github", "archive", "pastebin", "shodan", "virustotal", "censys", "otx", 
+                               "pwnedpasswords", "urlscan", "whois", "dns", "deep_web"]
+        or any(keyword in s.get("link", "").lower() for keyword in ["github.com", "archive.org", "pastebin.com", 
+                                                                      "shodan.io", "virustotal.com", "censys.io", 
+                                                                      "alienvault.com", "haveibeenpwned.com", "urlscan.io"])
+    ]
+    
+    # Surface web sources - everything else that's not dark or deep
+    surface_web_sources = [
+        s for s in sources 
+        if s not in dark_web_sources and s not in deep_web_sources
+        and (s.get("type") == "clearnet" or s.get("type") == "surface_web" or not s.get("type"))
+    ]
     
     # Extract key metrics
     total_results = statistics.get('results_total', 0)
@@ -239,9 +260,13 @@ def _generate_findings(
     # Group sources by relevance
     high_relevance = [s for s in sources if (s.get('relevance_score', 0) or 0) >= 0.7]
     medium_relevance = [s for s in sources if 0.4 <= (s.get('relevance_score', 0) or 0) < 0.7]
+    low_relevance = [s for s in sources if (s.get('relevance_score', 0) or 0) < 0.4]
     
-    # Create findings from high relevance sources
-    for i, source in enumerate(high_relevance[:10], 1):
+    # Create findings from ALL sources (prioritize high relevance, but include all)
+    all_sources_sorted = sorted(sources, key=lambda x: x.get('relevance_score', 0) or 0, reverse=True)
+    
+    # Create findings from top sources (increased from 10 to 20 for better coverage)
+    for i, source in enumerate(all_sources_sorted[:20], 1):
         title = source.get('title', 'Untitled')
         url = source.get('link', source.get('url', ''))
         snippet = source.get('snippet', '')
@@ -250,16 +275,35 @@ def _generate_findings(
         # Get scraped content if available
         content_preview = scraped_content.get(url, '')[:500] if url in scraped_content else snippet
         
+        # Determine confidence based on relevance and source type
+        if relevance >= 0.8:
+            confidence = "high"
+        elif relevance >= 0.5:
+            confidence = "medium"
+        else:
+            confidence = "low"
+        
+        # Build better summary
+        source_type_label = source.get('source', 'unknown').upper()
+        if source_type_label in ['SHODAN', 'VIRUSTOTAL', 'CENSYS', 'OTX']:
+            summary_prefix = f"{source_type_label} intelligence source"
+        elif source_type_label in ['GITHUB', 'ARCHIVE', 'PASTEBIN']:
+            summary_prefix = f"{source_type_label} repository/archive"
+        else:
+            summary_prefix = f"{source_type.replace('_', ' ').title()} source"
+        
         finding = {
             "title": title,
             "summary": (
-                f"High-relevance source (relevance: {relevance:.1%}) discovered for query '{query}'. "
+                f"{summary_prefix} (relevance: {relevance:.1%}) discovered for query '{query}'. "
                 f"{snippet[:200] if snippet else 'Source contains relevant information.'}"
             ),
             "evidence_snippet": content_preview or snippet[:300],
             "source_ref": url,
-            "confidence": "high" if relevance >= 0.8 else "medium",
+            "confidence": confidence,
             "relevance_score": relevance,
+            "source_type": source_type,
+            "source_name": source.get('source', 'unknown'),
         }
         
         findings.append(finding)

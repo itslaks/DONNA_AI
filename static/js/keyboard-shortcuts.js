@@ -19,8 +19,11 @@ export function initKeyboardShortcuts() {
   // Register shortcut handlers
   shortcutHandlers = {
     focusSearch: () => {
-      const searchInput = document.getElementById('search-input') || 
-                         document.querySelector('input[type="text"][placeholder*="search" i]');
+      // Prefer the main DONNA search box, then fall back to any visible text input
+      const searchInput =
+        document.getElementById('search-query') ||
+        document.getElementById('search-input') ||
+        document.querySelector('input[type="text"][placeholder*="search" i]');
       if (searchInput) {
         searchInput.focus();
         searchInput.select();

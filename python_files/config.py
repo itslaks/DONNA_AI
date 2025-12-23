@@ -7,7 +7,15 @@ Provides a single place to manage environment-specific settings.
 
 import os
 from dotenv import load_dotenv
-load_dotenv()
+
+# Load .env file with error handling
+try:
+    load_dotenv()
+except Exception as e:
+    # Log warning but don't crash - app can use environment variables or defaults
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.warning(f"Could not load .env file: {e}. Using environment variables or defaults.")
 
 class Config:
     # Core
@@ -46,10 +54,13 @@ class Config:
     # AI Provider Mode: 'cloud' (Gemini with Ollama fallback) or 'local' (Ollama only)
     AI_PROVIDER_MODE = os.environ.get("AI_PROVIDER_MODE", "cloud").lower()
 
-    # Scraping behavior
-    MAX_CONCURRENT_WORKERS = int(os.environ.get("MAX_CONCURRENT_WORKERS", "16"))  # Increased default
-    REQUEST_TIMEOUT_SECONDS = int(os.environ.get("REQUEST_TIMEOUT_SECONDS", "25"))  # Optimized timeout
+    # Scraping behavior - Optimized for best performance
+    MAX_CONCURRENT_WORKERS = int(os.environ.get("MAX_CONCURRENT_WORKERS", "32"))  # Increased for better performance
+    REQUEST_TIMEOUT_SECONDS = int(os.environ.get("REQUEST_TIMEOUT_SECONDS", "20"))  # Reduced timeout for faster scraping
     USER_AGENT_ROTATION = True
+    MAX_SCRAPE_RETRIES = int(os.environ.get("MAX_SCRAPE_RETRIES", "2"))  # Retry failed scrapes
+    SCRAPE_DELAY_MIN = float(os.environ.get("SCRAPE_DELAY_MIN", "0.1"))  # Minimal delay between requests
+    SCRAPE_DELAY_MAX = float(os.environ.get("SCRAPE_DELAY_MAX", "0.5"))  # Max delay for rate limiting
     
     # Performance settings
     ENABLE_CACHING = os.environ.get("ENABLE_CACHING", "1") == "1"
@@ -74,8 +85,10 @@ class Config:
     # Deep Web API Keys (optional)
     SHODAN_API_KEY = os.environ.get("SHODAN_API_KEY")
     VIRUSTOTAL_API_KEY = os.environ.get("VIRUSTOTAL_API_KEY")
-    CENSYS_API_KEY = os.environ.get("CENSYS_API_KEY")
-    OTX_API_KEY = os.environ.get("OTX_API_KEY")
+    CENSYS_API_KEY = os.environ.get("CENSYS_API_KEY")  # Censys now uses API key only (Bearer token)
+    GREYNOISE_API_KEY = os.environ.get("GREYNOISE_API_KEY")
+    HIBP_API_KEY = os.environ.get("HIBP_API_KEY")
+    OTX_API_key = os.environ.get("OTX_API_key")  # Note: lowercase 'key' to match .env
     
     # Machine Learning
     ENABLE_ML_RELEVANCE = os.environ.get("ENABLE_ML_RELEVANCE", "1") == "1"

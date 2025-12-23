@@ -11,6 +11,7 @@ Responsibilities:
 
 from __future__ import annotations
 
+import logging
 import random
 import re
 import time
@@ -22,6 +23,8 @@ import requests
 from bs4 import BeautifulSoup, Comment
 
 from python_files.tor_manager import TORManager
+
+logger = logging.getLogger(__name__)
 
 USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -115,14 +118,15 @@ def fetch_page(
         if cached:
             print(f"[SCRAPER] Cache hit for: {normalized[:60]}")
             return cached
-    except:
-        pass  # Continue if cache not available
+    except Exception as cache_error:
+        logger.debug(f"Cache check failed (non-critical): {cache_error}")
 
     # Use connection pool for better performance
     try:
         from python_files.connection_pool import get_session
         session = get_session(use_tor=use_tor, tor_client=tor_client)
-    except:
+    except Exception as pool_error:
+        logger.debug(f"Connection pool not available, using fallback: {pool_error}")
         # Fallback to regular session
         session = requests.Session()
     
@@ -145,8 +149,8 @@ def fetch_page(
                 try:
                     from python_files.cache_manager import cache_scraped_content
                     cache_scraped_content(normalized, resp.text)
-                except:
-                    pass
+                except Exception as cache_save_error:
+                    logger.debug(f"Failed to cache content (non-critical): {cache_save_error}")
                 return resp.text
             if 400 <= resp.status_code < 500:
                 return None
@@ -183,8 +187,8 @@ def extract_main_text(html: str) -> str:
         for elem in soup.select(selector):
             try:
                 elem.decompose()
-            except:
-                pass
+            except Exception as parse_error:
+                logger.debug(f"URL parse error (non-critical): {parse_error}")
 
     # Prefer main content containers
     candidates: List[Any] = []
@@ -273,15 +277,16 @@ def build_search_results(
         if cached:
             print(f"[SCRAPER] Using cached results for: {query[:50]}")
             return cached[:limit * 2]  # Return cached results
-    except:
-        pass
+    except Exception as cache_error:
+        logger.debug(f"Cache check failed (non-critical): {cache_error}")
 
     # Enhance query for better results
     try:
         from python_files.query_enhancer import build_search_queries, enhance_search_results
         query_variations = build_search_queries(query)
         primary_query = query_variations[0]['query']  # Use primary query
-    except:
+    except Exception as enhancer_error:
+        logger.debug(f"Query enhancer not available: {enhancer_error}")
         primary_query = query
         query_variations = None
 
@@ -293,7 +298,8 @@ def build_search_results(
         from python_files.performance_monitor import track_operation
         perf_tracker = track_operation("search_engines", {"query": query, "use_dark": use_dark})
         perf_tracker.__enter__()
-    except:
+    except Exception as perf_error:
+        logger.debug(f"Performance tracker not available: {perf_error}")
         perf_tracker = None
 
     for engine in engines:
@@ -355,8 +361,8 @@ def build_search_results(
                         parsed = urlparse(href)
                         if 'uddg' in parse_qs(parsed.query):
                             href = unquote(parse_qs(parsed.query)['uddg'][0])
-                    except:
-                        pass
+                    except Exception as parse_error:
+                        logger.debug(f"URL parse error (non-critical): {parse_error}")
                 
                 if not title or len(title) < 3:
                     # Try to get title from href if no title found
@@ -377,6 +383,13 @@ def build_search_results(
                 # Skip if not HTTP(S) or onion
                 if not (href.startswith("http") or href.endswith(".onion")):
                     continue
+
+                # For dark web mode, aggressively prefer real .onion services.
+                # Many onion search engines leak clearnet or gateway links;
+                # those hurt accuracy, so we drop them here.
+                if use_dark:
+                    if ".onion" not in href.lower():
+                        continue
                 
                 # Extract snippet if available - prioritize query-relevant content
                 snippet = ""
@@ -437,15 +450,15 @@ def build_search_results(
     if perf_tracker:
         try:
             perf_tracker.__exit__(None, None, None)
-        except:
-            pass
+        except Exception as perf_error:
+            logger.debug(f"Performance tracker cleanup error (non-critical): {perf_error}")
 
     # Enhance results with query-specific scoring
     try:
         from python_files.query_enhancer import enhance_search_results
         results = enhance_search_results(query, results)
-    except:
-        pass
+    except Exception as cache_error:
+        logger.debug(f"Cache check failed (non-critical): {cache_error}")
 
     # Deduplicate by URL
     seen = set()
@@ -464,8 +477,8 @@ def build_search_results(
     try:
         from python_files.cache_manager import cache_search_result
         cache_search_result(query, "dark" if use_dark else "surface", deduped)
-    except:
-        pass
+    except Exception as cache_error:
+        logger.debug(f"Cache check failed (non-critical): {cache_error}")
 
     return deduped
 
@@ -486,7 +499,8 @@ def _scrape_single(
         from python_files.performance_monitor import track_operation
         with track_operation("scrape_single", {"url": url[:60]}):
             html = fetch_page(url, use_tor=(kind == "dark_web"), tor_client=tor_client, timeout=timeout)
-    except:
+    except Exception as perf_error:
+        logger.debug(f"Performance tracking failed, continuing without: {perf_error}")
         html = fetch_page(url, use_tor=(kind == "dark_web"), tor_client=tor_client, timeout=timeout)
     
     if not html:
@@ -552,26 +566,38 @@ def scrape_batch(
         from python_files.performance_monitor import track_operation
         perf_tracker = track_operation("scrape_batch", {"count": len(entries), "max_workers": max_workers})
         perf_tracker.__enter__()
-    except:
+    except Exception as perf_error:
+        logger.debug(f"Performance tracker not available: {perf_error}")
         perf_tracker = None
 
     scraped_content: Dict[str, str] = {}
     sources: List[Dict[str, Any]] = []
     total = len(entries)
 
-    # Optimize worker count based on entries
-    optimal_workers = min(max_workers, total, 20)  # Cap at 20 for better resource management
+    # Optimize worker count based on entries and config
+    try:
+        from python_files.config import Config
+        max_configured_workers = Config.MAX_CONCURRENT_WORKERS
+        request_timeout = Config.REQUEST_TIMEOUT_SECONDS
+    except:
+        max_configured_workers = 32
+        request_timeout = 20
+    
+    # Use config value or provided max_workers, whichever is higher (up to reasonable limit)
+    optimal_workers = min(max(max_workers, max_configured_workers), total, 50)  # Increased cap for better performance
 
     with ThreadPoolExecutor(max_workers=optimal_workers) as executor:
         futures = {
-            executor.submit(_scrape_single, entry, tor_client, 25): entry for entry in entries
+            executor.submit(_scrape_single, entry, tor_client, request_timeout): entry for entry in entries
         }
         completed = 0
         for future in as_completed(futures):
             try:
                 entry, text = future.result()
                 url = entry.get("link") or entry.get("url")
-                if url and text and len(text) > 200:
+                # Keep shorter pages as well – many breach pastes and small profiles
+                # are under 200 characters but still contain valuable identifiers.
+                if url and text and len(text) > 80:
                     scraped_content[url] = text
                     sources.append(entry)
                 
@@ -589,8 +615,8 @@ def scrape_batch(
                             'scraped_count': completed,
                             'total_sources': total
                         })
-                    except:
-                        pass  # Don't fail scraping if progress emit fails
+                    except Exception as emit_error:
+                        logger.debug(f"Progress emit failed (non-critical): {emit_error}")
                         
             except Exception as exc:  # pragma: no cover - defensive
                 print(f"[SCRAPER] Error scraping entry: {exc}")
@@ -600,8 +626,8 @@ def scrape_batch(
     if perf_tracker:
         try:
             perf_tracker.__exit__(None, None, None)
-        except:
-            pass
+        except Exception as perf_error:
+            logger.debug(f"Performance tracker cleanup error (non-critical): {perf_error}")
 
     return scraped_content, sources
 
@@ -683,8 +709,8 @@ def search_google_fallback(query: str, limit: int = 10) -> Tuple[List[Dict[str, 
                         parsed = urlparse(href)
                         if 'uddg' in parse_qs(parsed.query):
                             href = unquote(parse_qs(parsed.query)['uddg'][0])
-                    except:
-                        pass
+                    except Exception as parse_error:
+                        logger.debug(f"URL parse error (non-critical): {parse_error}")
                 
                 # Skip if not HTTP(S)
                 if not href.startswith("http"):
@@ -723,8 +749,8 @@ def search_google_fallback(query: str, limit: int = 10) -> Tuple[List[Dict[str, 
                         page_text = extract_main_text(page_html)
                         if page_text and len(page_text) > 200:
                             scraped_content[href] = page_text
-                except:
-                    pass  # Continue even if scraping fails
+                except Exception as cache_save_error:
+                    logger.debug(f"Failed to cache content (non-critical): {cache_save_error}")  # Continue even if scraping fails
                 
                 if len(results) >= limit:
                     break

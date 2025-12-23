@@ -28,6 +28,7 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
     from python_files.config import Config
     from python_files.performance_monitor import track_operation, get_performance_monitor
     from python_files.validators import validate_search_query, validate_search_mode
+    from python_files.query_enhancer import detect_query_intent
     
     # Validate inputs
     try:
@@ -42,6 +43,14 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             'status': 'failed'
         })
         raise
+
+    # Understand what the user is looking for (email, IP, username, company, etc.)
+    # so we can route searches and boost results accordingly.
+    try:
+        intent = detect_query_intent(query)
+    except Exception as intent_error:
+        logger.debug(f"[{search_id}] Query intent detection failed (non-critical): {intent_error}")
+        intent = {"type": "generic", "value": query}
     
     logger.info(f"Search orchestrator starting: {search_id} | Query: '{query[:50]}...' | Mode: {mode}")
     
@@ -164,38 +173,113 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             except Exception as e:
                 logger.error(f"[{search_id}] Surface web search error: {e}", exc_info=True)
         
-        # Search deep web sources (databases, APIs, specialized sources)
-        if mode in ['surface', 'both']:
-            emit_search_progress(search_id, {
-                'phase': 'searching',
-                'progress': 38,
-                'message': 'Querying deep web sources (databases, APIs)...',
-                'status': 'running'
+        # Search deep web sources (databases, APIs, specialized sources) - ALWAYS search deep web
+        emit_search_progress(search_id, {
+            'phase': 'searching',
+            'progress': 38,
+            'message': 'Querying deep web sources (databases, APIs, GitHub, archives)...',
+            'status': 'running'
+        })
+        try:
+            from python_files.advanced_scraper import search_deep_web
+            from python_files.config import Config
+
+            # Pick deep‑web sources based on what kind of thing the user is searching for.
+            # This makes searches for IPs, domains, emails, usernames, or companies
+            # much more targeted and accurate.
+            intent_type = intent.get("type", "generic")
+            deep_sources = ["github", "archive", "pastebin", "pwnedpasswords", "urlscan", "whois", "dns"]
+
+            # Always prefer TI / infra sources for IPs & domains
+            if intent_type in ("ip", "domain"):
+                deep_sources = ["whois", "dns", "shodan", "virustotal", "censys", "otx", "urlscan", "github", "archive"]
+
+            # Breach / credential style lookups
+            if intent_type in ("email", "username"):
+                deep_sources = ["pastebin", "pwnedpasswords", "github", "archive", "otx", "urlscan"]
+
+            # Company / organisation – focus on github, archives, and infra
+            if intent_type == "company":
+                deep_sources = ["github", "archive", "shodan", "censys", "whois", "dns"]
+
+            # Hash or crypto addresses → threat‑intel heavy
+            if intent_type in ("hash", "crypto_btc", "crypto_eth"):
+                deep_sources = ["virustotal", "otx", "github", "archive"]
+
+            # Respect available API keys
+            if Config.SHODAN_API_KEY and "shodan" not in deep_sources:
+                deep_sources.append("shodan")
+            if Config.VIRUSTOTAL_API_KEY and "virustotal" not in deep_sources:
+                deep_sources.append("virustotal")
+            if Config.CENSYS_API_KEY and "censys" not in deep_sources:
+                deep_sources.append("censys")
+            if Config.OTX_API_key and "otx" not in deep_sources:
+                deep_sources.append("otx")
+
+            logger.info(f"[{search_id}] Searching deep web with intent={intent_type}, sources: {deep_sources}")
+            deep_web_results = search_deep_web(query, sources=deep_sources)
+            
+            # Always add deep web results, even if empty (for reporting)
+            if deep_web_results:
+                all_results.extend(deep_web_results)
+                logger.info(f"[{search_id}] Found {len(deep_web_results)} deep web results")
+            else:
+                logger.info(f"[{search_id}] Deep web search completed with 0 results (still included in report)")
+                # Add a placeholder result to indicate deep web was searched
+                all_results.append({
+                    'title': f'Deep Web Search: {query}',
+                    'link': 'deep_web_search',
+                    'snippet': 'Deep web sources were queried but no results found',
+                    'source': 'deep_web',
+                    'type': 'deep_web',
+                    'relevance_score': 0.1
+                })
+        except Exception as e:
+            logger.warning(f"[{search_id}] Deep web search error: {e}", exc_info=True)
+            # Add error indicator to results
+            all_results.append({
+                'title': f'Deep Web Search Error',
+                'link': 'deep_web_error',
+                'snippet': f'Deep web search encountered an error: {str(e)[:100]}',
+                'source': 'deep_web',
+                'type': 'deep_web',
+                'relevance_score': 0.0,
+                'error': True
             })
-            try:
-                from python_files.advanced_scraper import search_deep_web
-                from python_files.config import Config
-                # Use more deep web sources if available
-                deep_sources = ["github", "archive", "pastebin", "pwnedpasswords", "urlscan"]
-                # Add API-based sources if keys are available
-                if Config.SHODAN_API_KEY:
-                    deep_sources.append("shodan")
-                if Config.VIRUSTOTAL_API_KEY:
-                    deep_sources.append("virustotal")
-                if Config.CENSYS_API_KEY:
-                    deep_sources.append("censys")
-                if Config.OTX_API_KEY:
-                    deep_sources.append("otx")
-                deep_web_results = search_deep_web(query, sources=deep_sources)
-                if deep_web_results:
-                    all_results.extend(deep_web_results)
-                    logger.info(f"[{search_id}] Found {len(deep_web_results)} deep web results")
-            except Exception as e:
-                logger.debug(f"[{search_id}] Deep web search error (non-critical): {e}")
-                # Deep web is optional, don't fail the search
         
         # Normalize and deduplicate results, with relevance scoring
         all_results = normalize_results(all_results, query=query)
+
+        # If the user searched for a specific entity (email, IP, domain, username, company),
+        # strongly boost results that contain the exact value in title, snippet, or URL.
+        intent_value = intent.get("value") or query
+        intent_value_lower = intent_value.lower()
+        if intent.get("type") != "generic" and intent_value_lower and all_results:
+            boosted_results: List[Dict[str, Any]] = []
+            for r in all_results:
+                title = (r.get("title") or "").lower()
+                snippet = (r.get("snippet") or "").lower()
+                link = (r.get("link") or "").lower()
+                score = r.get("relevance_score", 0.5) or 0.5
+
+                if (intent_value_lower in title) or (intent_value_lower in snippet) or (intent_value_lower in link):
+                    score = min(1.0, score + 0.25)  # strong boost for direct matches
+
+                r["relevance_score"] = score
+                boosted_results.append(r)
+
+            # Re‑sort after boosting so the most on‑target hits come first
+            boosted_results.sort(key=lambda x: x.get("relevance_score", 0), reverse=True)
+            all_results = boosted_results
+        
+        # Enrich results with social engineering intelligence
+        try:
+            from python_files.social_engineering import get_social_engineering_intelligence
+            se_intel = get_social_engineering_intelligence()
+            all_results = se_intel.enrich_search_results(query, all_results)
+            logger.info(f"[{search_id}] Enriched results with social engineering intelligence")
+        except Exception as e:
+            logger.debug(f"[{search_id}] Social engineering enrichment error (non-critical): {e}")
         
         # Enrich results with threat intelligence
         try:
@@ -207,6 +291,15 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
                 logger.info(f"[{search_id}] Enriched results with threat intelligence")
         except Exception as e:
             logger.debug(f"[{search_id}] Threat intelligence enrichment error (non-critical): {e}")
+        
+        # ML-powered duplicate detection
+        try:
+            from python_files.ml_duplicate_detector import get_duplicate_detector
+            detector = get_duplicate_detector()
+            all_results = detector.detect_duplicates(all_results, similarity_threshold=0.85)
+            logger.info(f"[{search_id}] ML duplicate detection: {len(all_results)} unique results")
+        except Exception as e:
+            logger.debug(f"[{search_id}] ML duplicate detection error (non-critical): {e}")
         
         # Filter out low-relevance results (less aggressive filtering)
         # Only filter if we have many results, and use a lower threshold
@@ -285,8 +378,8 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
             # Sort by relevance if not already sorted
             all_results.sort(key=lambda x: x.get("relevance_score", 0), reverse=True)
             
-            # Scrape top relevant results (increase from 20 to 30 for better coverage)
-            max_scrape = min(len(all_results), 30)
+            # Scrape top relevant results (increased for better coverage and performance)
+            max_scrape = min(len(all_results), 50)  # Increased from 30 to 50 for better coverage
             results_to_scrape = all_results[:max_scrape]
             
             emit_search_progress(search_id, {
@@ -345,6 +438,64 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
                        f"{len(entities.get('domains', []))} domains, "
                        f"{len(entities.get('ips', []))} IPs, "
                        f"{len(entities.get('hashes', []))} hashes")
+        
+        # ML Pipeline: Document Classification and Organic Relevance Ranking
+        processed_documents = []
+        try:
+            from python_files.ml_document_processor import process_search_results
+            from python_files.config import Config
+            
+            if Config.ENABLE_ML_RELEVANCE:
+                emit_search_progress(search_id, {
+                    'phase': 'processing',
+                    'progress': 75,
+                    'message': 'Classifying documents and computing organic relevance...',
+                    'status': 'running'
+                })
+                logger.info(f"[{search_id}] Processing documents through ML pipeline")
+                
+                # Determine source type for each result
+                source_type_map = {}
+                for result in sources:
+                    url = result.get('link') or result.get('url') or ''
+                    if '.onion' in url.lower():
+                        source_type_map[url] = 'dark_web'
+                    elif any(term in url.lower() for term in ['github', 'archive', 'pastebin']):
+                        source_type_map[url] = 'deep_web'
+                    else:
+                        source_type_map[url] = 'surface_web'
+                
+                # Process through ML pipeline
+                processed_documents = process_search_results(
+                    results=sources,
+                    scraped_content=scraped_content,
+                    query=query,
+                    source_type='mixed'  # Will be determined per document
+                )
+                
+                # Update sources with classification and relevance scores
+                for i, processed in enumerate(processed_documents):
+                    url = processed.document.url
+                    # Find corresponding source and update it
+                    for source in sources:
+                        if (source.get('link') == url or source.get('url') == url):
+                            source['classification'] = processed.classification.to_dict()
+                            source['organic_relevance'] = processed.relevance.to_dict()
+                            source['relevance_score'] = processed.relevance.final_score
+                            source['category'] = processed.classification.category.value
+                            source['category_confidence'] = processed.classification.confidence
+                            break
+                
+                # Re-sort sources by organic relevance
+                sources.sort(key=lambda x: x.get('relevance_score', 0), reverse=True)
+                
+                logger.info(f"[{search_id}] ML pipeline processed {len(processed_documents)} documents")
+                logger.info(f"[{search_id}] Document categories: " + 
+                           ", ".join([f"{d.classification.category.value}: {d.classification.confidence:.2f}" 
+                                     for d in processed_documents[:10]]))
+        except Exception as e:
+            logger.warning(f"[{search_id}] ML pipeline error (non-critical): {e}", exc_info=True)
+            # Continue without ML processing
         
         # Advanced entity relationship analysis
         try:
@@ -498,7 +649,8 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
                             confidence=confidence,
                             provider='local'  # Try local first to avoid quota issues
                         )
-                    except:
+                    except Exception as ai_error:
+                        logger.warning(f"[{search_id}] AI report generation failed, using fallback: {ai_error}")
                         from python_files.ai_provider import _fallback_structured_report
                         ai_report = _fallback_structured_report(
                     query, entities, statistics, confidence, sources,
@@ -601,8 +753,101 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
                 'summary': ai_report.get('executive_summary', f'Intelligence report for query: "{query}"'),
                 'findings': _format_findings_for_ui(ai_report),
                 'timeline': _extract_timeline(ai_report),
-                'recommendations': _extract_recommendations(ai_report, entities, statistics)
+                'recommendations': _extract_recommendations(ai_report, entities, statistics),
+                # Expose detected query intent to the frontend for richer UI
+                'query_intent': intent,
             }
+
+            # Build an "Occurrences for this identifier" view when user searched for a concrete identifier
+            try:
+                if intent.get('type') != 'generic':
+                    identifier = intent.get('value') or query
+                    identifier_lower = (identifier or '').lower()
+                    if identifier_lower and sources:
+                        by_source: Dict[str, Dict[str, Any]] = {}
+
+                        # Human‑friendly names for sources where identifiers often appear
+                        friendly_names = {
+                            'pastebin': 'Pastebin',
+                            'github': 'GitHub',
+                            'archive.org': 'Archive.org',
+                            'archive': 'Archive.org',
+                            'pwnedpasswords': 'Pwned Passwords',
+                            'urlscan': 'URLScan.io',
+                            'whois': 'WHOIS',
+                            'dns': 'DNS Records',
+                            'shodan': 'Shodan',
+                            'virustotal': 'VirusTotal',
+                            'censys': 'Censys',
+                            'otx': 'OTX AlienVault',
+                            'deep_web': 'Deep Web',
+                            'dark_web': 'Dark Web',
+                            'clearnet': 'Surface Web',
+                        }
+
+                        total_matches = 0
+                        for s in sources:
+                            title = (s.get('title') or '').lower()
+                            snippet = (s.get('snippet') or '').lower()
+                            link = (s.get('link') or s.get('url') or '').lower()
+
+                            if not identifier_lower or (
+                                identifier_lower not in title
+                                and identifier_lower not in snippet
+                                and identifier_lower not in link
+                            ):
+                                continue
+
+                            # Derive a compact source key
+                            raw_source = (s.get('source') or s.get('source_engine') or s.get('type') or 'unknown').lower()
+                            source_key = raw_source.split(':', 1)[0]
+
+                            # Try to normalize some common domains
+                            if 'pastebin' in source_key:
+                                source_key = 'pastebin'
+                            elif 'github' in source_key:
+                                source_key = 'github'
+                            elif 'archive' in source_key:
+                                source_key = 'archive.org'
+                            elif 'urlscan' in source_key:
+                                source_key = 'urlscan'
+
+                            group = by_source.setdefault(
+                                source_key,
+                                {
+                                    'source': source_key,
+                                    'display_name': friendly_names.get(source_key, source_key.capitalize() or 'Unknown'),
+                                    'count': 0,
+                                    'example_urls': [],
+                                },
+                            )
+
+                            group['count'] += 1
+                            total_matches += 1
+                            url_for_example = s.get('link') or s.get('url') or ''
+                            if url_for_example and len(group['example_urls']) < 5:
+                                group['example_urls'].append(url_for_example)
+
+                        if total_matches > 0:
+                            # Sort groups by count descending
+                            grouped_list = sorted(
+                                by_source.values(),
+                                key=lambda g: g.get('count', 0),
+                                reverse=True,
+                            )
+                            result['identifier_occurrences'] = {
+                                'identifier': identifier,
+                                'type': intent.get('type'),
+                                'total_matches': total_matches,
+                                'by_source': grouped_list,
+                            }
+                            logger.info(
+                                f"[{search_id}] Identifier occurrences built for '{identifier}' "
+                                f"with {total_matches} matches across {len(grouped_list)} sources"
+                            )
+            except Exception as occ_error:
+                logger.debug(f"[{search_id}] Identifier occurrence analysis failed (non-critical): {occ_error}")
+
             logger.info(f"[{search_id}] Final result structure created with {len(result.get('sources', []))} sources")
         except Exception as e:
             logger.error(f"[{search_id}] Error building final result structure: {e}", exc_info=True)
@@ -659,8 +904,8 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
                 'status': 'failed',
                 'error': error_msg
             })
-        except:
-            pass  # Don't fail if emit fails
+        except Exception as emit_error:
+            logger.debug(f"[{search_id}] Failed to emit error status (non-critical): {emit_error}")
         
         # Update search record with error
         try:
@@ -678,8 +923,8 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         # Finish performance tracking on error
         try:
             perf_tracker.__exit__(type(e), e, None)
-        except:
-            pass
+        except Exception as perf_error:
+            logger.debug(f"[{search_id}] Performance tracker cleanup error (non-critical): {perf_error}")
         
         # Re-raise with limited message
         raise RuntimeError(error_msg) from e
@@ -687,8 +932,8 @@ def run_search(query: str, mode: str, advanced: Dict[str, Any], search_id: str) 
         # Finish performance tracking
         try:
             perf_tracker.__exit__(None, None, None)
-        except:
-            pass
+        except Exception as perf_error:
+            logger.debug(f"[{search_id}] Performance tracker cleanup error (non-critical): {perf_error}")
         # Cleanup: Tor manager shutdown is handled by global manager lifecycle
         pass
 

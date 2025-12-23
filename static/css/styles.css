@@ -28,9 +28,20 @@
 
   --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-fast: 0.16s cubic-bezier(0.4, 0, 0.2, 1);
+  
+  /* Glass morphism variables */
+  --glass-bg: rgba(18, 18, 26, 0.85);
+  --glass-border: rgba(255, 107, 53, 0.2);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  
+  /* Text colors */
+  --text-primary: #f9fafb;
+  --text-secondary: #9ca3af;
+  --orange-primary: #ff6b35;
 }
 
-.theme-light {
+.theme-light,
+.light-theme {
   --bg: #f3f4f6;
   --bg-alt: #e5e7eb;
   --panel: #ffffff;
@@ -2464,5 +2475,129 @@ select:focus-visible {
 .card {
   transform: translateZ(0);
   backface-visibility: hidden;
+}
+
+/* ============================================
+   Enhanced Modern UI Components
+   ============================================ */
+
+/* Glass morphism variables */
+:root {
+  --glass-bg: rgba(18, 18, 26, 0.85);
+  --glass-border: rgba(255, 107, 53, 0.2);
+  --text-primary: #f9fafb;
+  --text-secondary: #9ca3af;
+  --orange-primary: #ff6b35;
+}
+
+/* Enhanced animations */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+/* Enhanced result cards */
+.result-card-ultimate {
+  animation: fadeInUp 0.5s ease-out;
+  position: relative;
+  overflow: hidden;
+}
+
+.result-card-ultimate::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 107, 53, 0.1), transparent);
+  transition: left 0.5s;
+}
+
+.result-card-ultimate:hover::before {
+  left: 100%;
+}
+
+/* Gradient text */
+.gradient-text {
+  background: linear-gradient(135deg, var(--orange-primary), #ff8c42);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Stat value styling */
+.stat-value-ultimate {
+  font-size: 28px;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--orange-primary), #ff8c42);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Section animations */
+.report-section-block {
+  animation: fadeInUp 0.6s ease-out;
+  animation-fill-mode: both;
+}
+
+.report-section-block:nth-child(1) { animation-delay: 0.1s; }
+.report-section-block:nth-child(2) { animation-delay: 0.2s; }
+.report-section-block:nth-child(3) { animation-delay: 0.3s; }
+.report-section-block:nth-child(4) { animation-delay: 0.4s; }
+.report-section-block:nth-child(5) { animation-delay: 0.5s; }
+
+/* Hover effects */
+.hover-lift {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s;
+}
+
+.hover-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 40px rgba(255, 107, 53, 0.2);
+}
+
+/* Source type badges */
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  transition: all 0.3s;
+}
+
+.source-badge:hover {
+  transform: scale(1.05);
+}
+
+/* Stat cards hover */
+.stat-card-ultimate {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.stat-card-ultimate:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 

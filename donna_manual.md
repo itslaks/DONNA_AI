@@ -37,6 +37,9 @@
 - **Threat Intelligence Integration**: Automated IOC analysis and threat scoring
 - **Collaborative Features**: Real-time shared sessions with comments and annotations
 - **Performance Optimized**: Advanced caching, connection pooling, and ML-based relevance scoring
+- **Database Persistence**: PostgreSQL/SQLite support with SQLAlchemy ORM
+- **Authentication System**: Flask-Login with role-based access control
+- **Enhanced UI/UX**: Premium animations, copy/paste, quick features, performance monitoring
 
 ---
 
@@ -449,6 +452,25 @@ Deterministic Report Generator
 
 ### 6. Performance Optimization
 
+### 7. Database Persistence & Authentication (v2.0)
+- **SQLAlchemy Database**: PostgreSQL/SQLite support with persistent storage
+- **User Authentication**: Flask-Login with role-based access control
+- **API Key Authentication**: Programmatic access support
+- **Session Management**: Secure session handling
+
+### 8. Enhanced UI/UX Features (v2.0)
+- **Copy/Paste System**: Comprehensive clipboard management with history
+- **Quick Features**: Auto-save, bookmarks, templates, drag-and-drop
+- **Premium Animations**: 40+ custom animation types
+- **Performance Monitoring**: Real-time FPS tracking and optimization
+- **Interactive Effects**: 3D tilt, magnetic hover, ripple effects
+
+### 9. Advanced Features (v2.0)
+- **Blockchain Tracing**: Cryptocurrency transaction analysis
+- **ML Duplicate Detection**: Semantic similarity-based deduplication
+- **Scheduled Scans**: Automated continuous monitoring
+- **Feature Management**: Role-based feature access
+
 #### Caching Strategy
 
 **Search Result Cache**
@@ -668,8 +690,9 @@ CENSYS_API_KEY=your-censys-key
 **Windows (Automated)**
 ```cmd
 cd "starter files"
-check_system.bat
-start_all.bat
+start_windows.bat
+# Database is automatically initialized
+# Then manually start Flask: python app.py
 ```
 
 **Linux/macOS (Manual)**
@@ -684,14 +707,19 @@ python app.py
 
 1. **Access the Platform**
    - Open browser to `http://localhost:5000`
-   - You should see the DONNA AI interface
+   - Login modal will appear automatically
 
-2. **Configure AI Provider**
+2. **Login/Register**
+   - **Default Admin**: `admin` / `admin123` (change immediately!)
+   - Or register a new account
+   - Session is automatically maintained
+
+3. **Configure AI Provider**
    - Click on provider toggle (Cloud/Local)
    - For Cloud: Add Gemini API key in `.env`
    - For Local: Ensure Ollama is running
 
-3. **Test Search**
+4. **Test Search**
    - Enter a test query (e.g., "data breach 2024")
    - Select search mode (Surface/Dark/Both)
    - Click "Start Intelligence Gathering"
@@ -754,6 +782,54 @@ Access performance metrics:
 - Success rates
 - Cache statistics
 - Resource usage
+- Real-time FPS tracking (`Ctrl+Shift+P`)
+- Animation performance
+- Auto-optimization settings
+
+#### Copy/Paste Features
+
+**Automatic Copy Buttons:**
+- Hover over URLs, code blocks, or search results
+- One-click copy with visual feedback
+- Copy buttons appear automatically
+
+**Clipboard History:**
+- Last 50 copied items saved
+- Access via `Ctrl/Cmd + K` then `Shift`
+- Click any item to copy again
+- Persists across sessions
+
+**Right-Click Context Menu:**
+- Copy, Copy as URL, Search this, Add to notes
+- Appears on text selection
+
+#### Quick Features
+
+**Auto-Save:**
+- Search drafts automatically saved
+- Restores when you return
+
+**Bookmarks:**
+- Bookmark any search result
+- Access via `Ctrl/Cmd + B`
+- Persistent storage
+
+**Quick Filters:**
+- Filter buttons appear with results
+- Filter by: All, Dark Web, Surface, Recent
+
+**Drag and Drop:**
+- Drop text to search
+- Drop text files to search content
+
+**Quick Templates:**
+- Pre-defined search templates
+- Custom templates support
+- Quick access button (bottom-right)
+
+**Quick Actions:**
+- `Ctrl/Cmd + .` for quick action menu
+- Shortcuts to common actions
 
 #### Collaboration
 
@@ -771,13 +847,33 @@ Access performance metrics:
 
 ### Keyboard Shortcuts
 
+**Search & Navigation:**
 - `Ctrl/Cmd + K`: Focus search bar
 - `Ctrl/Cmd + Enter`: Submit search
+- `Ctrl/Cmd + Shift + V`: Paste and search
+- `Double-Click`: Search selected text
+- `Alt + 1-5`: Navigate between views
+
+**Copy/Paste:**
+- `Ctrl/Cmd + C`: Copy (with history tracking)
+- `Ctrl/Cmd + Shift + C`: Copy current page URL
+- `Ctrl/Cmd + K` then `Shift`: Clipboard history menu
+
+**Quick Actions:**
+- `Ctrl/Cmd + .`: Quick actions menu
+- `Ctrl/Cmd + B`: Toggle bookmarks panel
+- `Ctrl/Cmd + Shift + S`: Toggle select mode
+- `Ctrl/Cmd + Shift + P`: Performance panel
+
+**Reports:**
 - `Ctrl/Cmd + E`: Export current report
 - `Ctrl/Cmd + S`: Save/bookmark report
 - `Ctrl/Cmd + R`: Rerun search
-- `Alt + 1-5`: Navigate between views
+
+**Help:**
 - `Ctrl/Cmd + /`: Show keyboard shortcuts
+- `Escape`: Close modals/menus
+- `Ctrl + Hover`: Preview link
 
 ---
 
@@ -799,22 +895,39 @@ donna-ai/
 │   ├── ai_provider.py       # AI integration
 │   ├── data_processor.py    # Entity extraction
 │   ├── exporter.py          # Report export
-│   ├── models.py            # Data models
+│   ├── models.py            # SQLAlchemy data models
+│   ├── database.py          # Database initialization
+│   ├── auth.py              # Authentication system
 │   ├── config.py            # Configuration
+│   ├── blockchain_tracer.py # Blockchain tracing
+│   ├── ml_duplicate_detector.py # ML duplicate detection
+│   ├── scheduler.py         # Scheduled scans
+│   ├── features.py          # Feature management
 │   └── ...                  # Additional modules
 │
 ├── static/                   # Frontend assets
 │   ├── css/                 # Stylesheets
+│   │   ├── styles.css      # Main styles
+│   │   ├── animations.css  # Base animations
+│   │   ├── enhanced-animations.css # Premium animations
+│   │   └── custom-animations.css # Custom animations
 │   ├── js/                  # JavaScript modules
+│   │   ├── app.js          # Main application
+│   │   ├── auth.js         # Authentication
+│   │   ├── clipboard-utils.js # Copy/paste
+│   │   ├── quick-features.js # Quick features
+│   │   ├── ui-enhancements.js # UI enhancements
+│   │   └── animation-performance.js # Performance monitoring
 │   └── images/              # Images
 │
 ├── templates/                # HTML templates
 │   ├── index.html
 │   └── errors/              # Error pages
 │
-└── starter files/           # Windows batch scripts
-    ├── start_all.bat
-    ├── check_system.bat
+└── starter files/           # Platform startup scripts
+    ├── start_windows.bat   # Windows startup (auto DB init)
+    ├── start_linux.sh      # Linux startup
+    ├── start_mac.sh        # macOS startup
     └── ...
 ```
 
@@ -900,6 +1013,19 @@ See `ENDPOINTS.md` for complete API documentation.
 **Collaboration Endpoints**
 - `GET /api/collaboration/session/<id>` - Get session
 - `POST /api/collaboration/share` - Share session
+
+**Authentication Endpoints (v2.0)**
+- `POST /api/auth/login` - User login
+- `POST /api/auth/register` - User registration
+- `POST /api/auth/logout` - User logout
+- `GET /api/auth/me` - Get current user info
+
+**New Feature Endpoints (v2.0)**
+- `POST /api/blockchain/trace` - Trace cryptocurrency address
+- `GET /api/scheduled-scans` - List scheduled scans
+- `POST /api/scheduled-scans` - Create scheduled scan
+- `GET /api/system/stats` - Get system statistics
+- `GET /api/features/status` - Get feature status
 
 **AI Actions**
 - `POST /api/ai-action` - Perform AI action

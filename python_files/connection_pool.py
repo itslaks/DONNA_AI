@@ -7,7 +7,7 @@ Reuses connections to reduce overhead.
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-from typing import Optional
+from typing import Optional, Dict
 import threading
 
 # Global session pool

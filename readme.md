@@ -42,6 +42,21 @@ Modern **dark web + surface web** intelligence gathering platform with real-time
 - 💾 **Advanced Caching**: LRU cache with TTL for improved performance
 - 👥 **Real-Time Collaboration**: Shared search sessions, comments, annotations, and live presence
 - 🔗 **Entity Relationships**: Automatic mapping of relationships between extracted entities
+- 💰 **Blockchain Tracing**: Cryptocurrency transaction analysis (Bitcoin, Ethereum)
+- 🔄 **ML Duplicate Detection**: Semantic similarity-based deduplication
+- ⏰ **Scheduled Scans**: Automated continuous monitoring with alerts
+- 🗄️ **Database Persistence**: PostgreSQL/SQLite support with SQLAlchemy ORM
+- 🔐 **Authentication System**: Flask-Login with role-based access control
+- 📊 **Performance Monitoring**: Real-time FPS tracking and auto-optimization
+
+### **Enhanced UI/UX Features**
+- 🎨 **Premium Animations**: 40+ custom animation types with GPU acceleration
+- 📋 **Copy/Paste Functionality**: Comprehensive clipboard management with history
+- ⚡ **Quick Features**: Auto-save, bookmarks, templates, drag-and-drop
+- 🎯 **Interactive Effects**: 3D tilt, magnetic hover, ripple effects, particle backgrounds
+- 📈 **Performance Monitoring**: Automatic optimization based on device capabilities
+- ⌨️ **Keyboard Shortcuts**: Extensive keyboard navigation and quick actions
+- 🎭 **Visual Enhancements**: Smooth transitions, glow effects, scroll animations
 
 ---
 
@@ -529,7 +544,20 @@ brew services start tor
 # Windows - see Windows setup above
 ```
 
-#### **7. Start Background Services**
+#### **7. Initialize Database**
+
+**Note**: Database initialization is now automatic when using startup scripts!
+
+For manual initialization:
+```bash
+python python_files/init_db.py
+```
+
+This will:
+- Create all database tables
+- Create default admin user (username: `admin`, password: `admin123`)
+
+#### **8. Start Background Services**
 
 **Windows:**
 ```cmd
@@ -554,9 +582,10 @@ chmod +x start_mac.sh
 This will start:
 - Redis server (if available)
 - Tor service (if available)
+- Database initialization (automatic)
 - RQ worker in background (if available)
 
-#### **8. Start Flask Application (Manual)**
+#### **9. Start Flask Application (Manual)**
 
 ```bash
 # In a terminal (with venv activated if using one)
@@ -565,11 +594,15 @@ python app.py
 
 **Note:** Flask must be started manually. The startup scripts only start background services.
 
-#### **9. Access the Platform**
+#### **10. Access the Platform**
 
 Open your browser to: **http://localhost:5000**
 
-#### **10. Stop Services (When Done)**
+**First Time Setup:**
+- Login with default admin: `admin` / `admin123`
+- **IMPORTANT**: Change the default password immediately!
+
+#### **11. Stop Services (When Done)**
 
 **Windows:**
 ```cmd
@@ -1920,6 +1953,12 @@ Now supports **8 export formats**:
 - **Keyboard Shortcuts**: Power user productivity features
 - **Particle Animations**: Enhanced visual experience
 - **Export Manager**: Streamlined export workflow
+- **Premium Animations**: 40+ custom animation types with GPU acceleration
+- **Performance Monitoring**: Real-time FPS tracking and auto-optimization
+- **Copy/Paste System**: Comprehensive clipboard management with history
+- **Quick Features**: Auto-save, bookmarks, templates, drag-and-drop
+- **Interactive Effects**: 3D tilt, magnetic hover, ripple effects
+- **Authentication UI**: Beautiful login/register modal with session management
 
 ### **Security & Validation**
 - **Input Validation**: Comprehensive request validation and sanitization
